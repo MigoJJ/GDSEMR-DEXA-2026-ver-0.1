@@ -27,3 +27,9 @@ out/
 ### OS generated ###
 .DS_Store
 Thumbs.db
+
+### Patient data (DEXA samples) — never commit ###
+DEXA_pdf_data/
+*.dcm
+*.pdf
+!**/src/test/resources/**/*.pdf

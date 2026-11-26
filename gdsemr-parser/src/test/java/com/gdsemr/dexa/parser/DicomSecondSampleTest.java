@@ -2,9 +2,9 @@ package com.gdsemr.dexa.parser;
 
 import com.gdsemr.dexa.core.model.*;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.io.File;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -13,17 +13,15 @@ import static org.assertj.core.api.Assertions.within;
  * Second, independent sample (different patient). The glyph library was learned from dicom003 only.
  * Expected values were read by eye from the zoomed report image.
  */
+@Tag("local-samples")
 @DisplayName("Lunar DPX DICOM second sample (glyph reader, cross-sample)")
 class DicomSecondSampleTest {
-
-    private static final File SAMPLE = new File("/home/ittia/ittia/GDSEMR-DEXA-2026/DEXA_pdf_data/dicom005_001.dcm");
 
     private static DxaScanData parsed;
 
     private static DxaScanData scan() throws Exception {
         if (parsed == null) {
-            assertThat(SAMPLE).as("DICOM sample must exist").exists();
-            parsed = new LunarDpxPdfParser().parse(SAMPLE);
+            parsed = new LunarDpxPdfParser().parse(SampleFiles.sample("dicom005_001.dcm"));
         }
         return parsed;
     }

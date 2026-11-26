@@ -2,9 +2,9 @@ package com.gdsemr.dexa.parser;
 
 import com.gdsemr.dexa.core.model.*;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.io.File;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -14,17 +14,15 @@ import static org.assertj.core.api.Assertions.within;
  * Values below were read by eye from the 3x-zoomed DICOM report image (dicom003_001.dcm),
  * not taken from any OCR output.
  */
+@Tag("local-samples")
 @DisplayName("Lunar DPX DICOM secondary capture extraction")
 class DicomExtractionTest {
-
-    private static final File SAMPLE = new File("/home/ittia/ittia/GDSEMR-DEXA-2026/DEXA_pdf_data/dicom003_001.dcm");
 
     private static DxaScanData parsed;
 
     private static DxaScanData scan() throws Exception {
         if (parsed == null) {
-            assertThat(SAMPLE).as("DICOM sample must exist").exists();
-            parsed = new LunarDpxPdfParser().parse(SAMPLE);
+            parsed = new LunarDpxPdfParser().parse(SampleFiles.sample("dicom003_001.dcm"));
         }
         return parsed;
     }

@@ -68,8 +68,8 @@ public class DexaMainView extends BorderPane {
         setBottom(createBottomStatusBar());
 
         // Preload default DICOM sample if available
-        File defaultFile = new File("/home/ittia/ittia/GDSEMR-DEXA-2026/DEXA_pdf_data/dicom003_001.dcm");
-        if (defaultFile.exists()) {
+        File defaultFile = sampleFile("dicom003_001.dcm");
+        if (defaultFile != null && defaultFile.exists()) {
             loadFile(defaultFile);
         }
     }
@@ -97,8 +97,8 @@ public class DexaMainView extends BorderPane {
 
         Button reloadYayBtn = new Button("⚡ 샘플 DICOM 다시 불러오기");
         reloadYayBtn.setOnAction(e -> {
-            File yay = new File("/home/ittia/ittia/GDSEMR-DEXA-2026/DEXA_pdf_data/dicom003_001.dcm");
-            if (yay.exists()) loadFile(yay);
+            File sample = sampleFile("dicom003_001.dcm");
+            if (sample != null && sample.exists()) loadFile(sample);
         });
 
         Button copyReportBtn = new Button("📋 소견서 클립보드 복사");
@@ -335,12 +335,22 @@ public class DexaMainView extends BorderPane {
         return statusBar;
     }
 
+    private static File sampleDirectory() {
+        String dir = System.getenv("GDSEMR_SAMPLE_DIR");
+        return dir == null || dir.isBlank() ? null : new File(dir);
+    }
+
+    private static File sampleFile(String name) {
+        File dir = sampleDirectory();
+        return dir == null ? null : new File(dir, name);
+    }
+
     private void handleOpenFile() {
         FileChooser chooser = new FileChooser();
         chooser.setTitle("DEXA 검사 결과지(DICOM) 선택");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("DICOM Files (*.dcm)", "*.dcm"));
-        File initial = new File("/home/ittia/ittia/GDSEMR-DEXA-2026/DEXA_pdf_data");
-        if (initial.exists()) {
+        File initial = sampleDirectory();
+        if (initial != null && initial.exists()) {
             chooser.setInitialDirectory(initial);
         }
         File selected = chooser.showOpenDialog(stage);

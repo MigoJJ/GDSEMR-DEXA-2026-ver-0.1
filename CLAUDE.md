@@ -107,11 +107,11 @@ GDSEMR-DEXA-2026 (root)
 - **Flags**: Low-confidence parsing, out-of-range values, missing required fields
 
 ## Key Files & Paths
-- **Project root**: `/home/ittia/ittia/GDSEMR-DEXA-2026`
+- **Project root**: repository root (the directory containing `build.gradle.kts`)
 - **Main build file**: `build.gradle.kts`
 - **Module configs**: `gdsemr-*/build.gradle.kts`
 - **Database file**: `gdsemr-app/gdsemr_dexa.db`
-- **Test data**: `DEXA_pdf_data/` (untracked; contains identifiable patient data, do not commit)
+- **Test data**: set `GDSEMR_SAMPLE_DIR` to a folder with local DICOM samples (untracked; contains identifiable patient data, never commit). Tests tagged `local-samples` are skipped when it is unset
 - **Documentation**: `GEMINI.md` (Korean), `CLAUDE.md` (this file)
 
 ## Development Phases (from GEMINI.md)

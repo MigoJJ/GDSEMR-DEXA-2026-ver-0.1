@@ -23,7 +23,7 @@ class EmrIntegrationServiceTest {
     private EmrIntegrationService emrService;
     private DatabaseManager dbManager;
     private File tempDb;
-    private final File yayPdf = new File("/home/ittia/ittia/GDSEMR-DEXA-2026/DEXA_pdf_data/dicom003_001.dcm");
+    private final File yayPdf = new File(System.getenv().getOrDefault("GDSEMR_SAMPLE_DIR", "."), "dicom003_001.dcm");
 
     @BeforeEach
     void setUp() throws Exception {
