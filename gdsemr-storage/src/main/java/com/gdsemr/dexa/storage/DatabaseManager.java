@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
@@ -193,7 +194,25 @@ public class DatabaseManager implements AutoCloseable {
                 );
             """);
 
+            addColumnIfMissing(conn, "patients", "postmenopausal", "INTEGER");
+            addColumnIfMissing(conn, "patients", "bilateral_oophorectomy", "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfMissing(conn, "patients", "fracture_history", "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfMissing(conn, "patients", "kidney_stone", "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfMissing(conn, "patients", "tah_operation", "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfMissing(conn, "patients", "on_hrt", "INTEGER NOT NULL DEFAULT 0");
             logger.info("SQLite schema initialized successfully for GDSEMR-DEXA-2026.");
+        }
+    }
+
+    private static void addColumnIfMissing(Connection conn, String table, String column, String definition) throws SQLException {
+        try (Statement check = conn.createStatement();
+             ResultSet rs = check.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rs.next()) {
+                if (column.equalsIgnoreCase(rs.getString("name"))) return;
+            }
+        }
+        try (Statement alter = conn.createStatement()) {
+            alter.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
         }
     }
 }

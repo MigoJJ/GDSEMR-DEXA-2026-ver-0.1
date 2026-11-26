@@ -2,7 +2,7 @@ package kr.co.gdsemr.dexa.engine;
 
 import kr.co.gdsemr.dexa.engine.AdjudicationEngine.*;
 import kr.co.gdsemr.dexa.engine.SpineAdjudicator.SpineEvaluationResult;
-import kr.co.gdsemr.dexa.engine.TherapyScheduleChecker.ScheduleCheckResult;
+import com.gdsemr.dexa.core.rules.TherapyScheduleRules.ScheduleCheckResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

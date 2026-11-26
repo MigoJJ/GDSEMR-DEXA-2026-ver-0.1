@@ -1,4 +1,4 @@
-package kr.co.gdsemr.dexa.engine;
+package com.gdsemr.dexa.core.rules;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -7,7 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
-public class TherapyScheduleChecker {
+public class TherapyScheduleRules {
 
     public static final int DENOSUMAB_INTERVAL_DAYS = 180;          // 약 6개월 기준
     public static final int DENOSUMAB_EARLY_WINDOW_DAYS = 28;       // 불가피한 사유 시 4주(28일) 범위 내 조기투여 기준

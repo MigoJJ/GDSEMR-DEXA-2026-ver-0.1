@@ -1,4 +1,4 @@
-package kr.co.gdsemr.dexa.engine;
+package com.gdsemr.dexa.core.rules;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -8,9 +8,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class TherapyScheduleCheckerTest {
+class TherapyScheduleRulesTest {
 
-    private final TherapyScheduleChecker checker = new TherapyScheduleChecker();
+    private final TherapyScheduleRules checker = new TherapyScheduleRules();
 
     @Test
     @DisplayName("Compliant scan schedule: >= 365 days from previous scan and >= 180 days from Denosumab")
@@ -19,12 +19,12 @@ class TherapyScheduleCheckerTest {
         LocalDate lastDenoDate = LocalDate.of(2026, 5, 10);
         LocalDate currentScanDate = LocalDate.of(2026, 11, 16); // 371 days from scan, 190 days from deno
 
-        List<TherapyScheduleChecker.TherapyLogEntry> logs = List.of(
-                new TherapyScheduleChecker.TherapyLogEntry(TherapyScheduleChecker.EventType.DXA_SCAN, prevScanDate, null, false, "1차 검사"),
-                new TherapyScheduleChecker.TherapyLogEntry(TherapyScheduleChecker.EventType.DENOSUMAB_INJECTION, lastDenoDate, "Prolia", false, "1차 투여")
+        List<TherapyScheduleRules.TherapyLogEntry> logs = List.of(
+                new TherapyScheduleRules.TherapyLogEntry(TherapyScheduleRules.EventType.DXA_SCAN, prevScanDate, null, false, "1차 검사"),
+                new TherapyScheduleRules.TherapyLogEntry(TherapyScheduleRules.EventType.DENOSUMAB_INJECTION, lastDenoDate, "Prolia", false, "1차 투여")
         );
 
-        TherapyScheduleChecker.ScheduleCheckResult result = checker.evaluateScanSchedule(currentScanDate, logs);
+        TherapyScheduleRules.ScheduleCheckResult result = checker.evaluateScanSchedule(currentScanDate, logs);
 
         assertThat(result.followupIntervalCompliant()).isTrue();
         assertThat(result.postDenosumabTimingCompliant()).isTrue();
@@ -39,11 +39,11 @@ class TherapyScheduleCheckerTest {
         // Current scan performed on day 350 (15 days early, within 28 days)
         LocalDate currentScanDate = LocalDate.of(2026, 11, 16);
 
-        List<TherapyScheduleChecker.TherapyLogEntry> logs = List.of(
-                new TherapyScheduleChecker.TherapyLogEntry(TherapyScheduleChecker.EventType.DXA_SCAN, prevScanDate, null, false, null)
+        List<TherapyScheduleRules.TherapyLogEntry> logs = List.of(
+                new TherapyScheduleRules.TherapyLogEntry(TherapyScheduleRules.EventType.DXA_SCAN, prevScanDate, null, false, null)
         );
 
-        TherapyScheduleChecker.ScheduleCheckResult result = checker.evaluateScanSchedule(currentScanDate, logs);
+        TherapyScheduleRules.ScheduleCheckResult result = checker.evaluateScanSchedule(currentScanDate, logs);
 
         assertThat(result.followupIntervalCompliant()).isFalse();
         assertThat(result.claimRiskAlerts()).anyMatch(a -> a.contains("4주 이내 조기검사 사유가 진료기록지에 기재되었는지 확인하세요"));
@@ -55,12 +55,12 @@ class TherapyScheduleCheckerTest {
         LocalDate prevScanDate = LocalDate.of(2025, 12, 1);
         LocalDate currentScanDate = LocalDate.of(2026, 11, 16);
 
-        List<TherapyScheduleChecker.TherapyLogEntry> logs = List.of(
-                new TherapyScheduleChecker.TherapyLogEntry(TherapyScheduleChecker.EventType.DXA_SCAN, prevScanDate, null, false, null),
-                new TherapyScheduleChecker.TherapyLogEntry(TherapyScheduleChecker.EventType.DXA_SCAN, currentScanDate, null, true, "장기 출국으로 인한 조기검사")
+        List<TherapyScheduleRules.TherapyLogEntry> logs = List.of(
+                new TherapyScheduleRules.TherapyLogEntry(TherapyScheduleRules.EventType.DXA_SCAN, prevScanDate, null, false, null),
+                new TherapyScheduleRules.TherapyLogEntry(TherapyScheduleRules.EventType.DXA_SCAN, currentScanDate, null, true, "장기 출국으로 인한 조기검사")
         );
 
-        TherapyScheduleChecker.ScheduleCheckResult result = checker.evaluateScanSchedule(currentScanDate, logs);
+        TherapyScheduleRules.ScheduleCheckResult result = checker.evaluateScanSchedule(currentScanDate, logs);
 
         assertThat(result.followupIntervalCompliant()).isTrue();
         assertThat(result.scheduleNotes()).anyMatch(n -> n.contains("조기검사 사유 기재 확인"));
@@ -72,11 +72,11 @@ class TherapyScheduleCheckerTest {
         LocalDate prevScanDate = LocalDate.of(2026, 3, 1);
         LocalDate currentScanDate = LocalDate.of(2026, 11, 16); // ~260 days (< 365, > 28 days early)
 
-        List<TherapyScheduleChecker.TherapyLogEntry> logs = List.of(
-                new TherapyScheduleChecker.TherapyLogEntry(TherapyScheduleChecker.EventType.DXA_SCAN, prevScanDate, null, false, null)
+        List<TherapyScheduleRules.TherapyLogEntry> logs = List.of(
+                new TherapyScheduleRules.TherapyLogEntry(TherapyScheduleRules.EventType.DXA_SCAN, prevScanDate, null, false, null)
         );
 
-        TherapyScheduleChecker.ScheduleCheckResult result = checker.evaluateScanSchedule(currentScanDate, logs);
+        TherapyScheduleRules.ScheduleCheckResult result = checker.evaluateScanSchedule(currentScanDate, logs);
 
         assertThat(result.followupIntervalCompliant()).isFalse();
         assertThat(result.claimRiskAlerts()).anyMatch(a -> a.contains("4주 조기 허용 범위를 초과했습니다"));
@@ -88,11 +88,11 @@ class TherapyScheduleCheckerTest {
         LocalDate lastDenoDate = LocalDate.of(2026, 8, 1); // ~107 days ago (< 180)
         LocalDate currentScanDate = LocalDate.of(2026, 11, 16);
 
-        List<TherapyScheduleChecker.TherapyLogEntry> logs = List.of(
-                new TherapyScheduleChecker.TherapyLogEntry(TherapyScheduleChecker.EventType.DENOSUMAB_INJECTION, lastDenoDate, "Prolia", false, null)
+        List<TherapyScheduleRules.TherapyLogEntry> logs = List.of(
+                new TherapyScheduleRules.TherapyLogEntry(TherapyScheduleRules.EventType.DENOSUMAB_INJECTION, lastDenoDate, "Prolia", false, null)
         );
 
-        TherapyScheduleChecker.ScheduleCheckResult result = checker.evaluateScanSchedule(currentScanDate, logs);
+        TherapyScheduleRules.ScheduleCheckResult result = checker.evaluateScanSchedule(currentScanDate, logs);
 
         assertThat(result.postDenosumabTimingCompliant()).isFalse();
         assertThat(result.claimRiskAlerts()).anyMatch(a -> a.contains("마지막 투여일로부터 6개월(180일) 경과 시점이 원칙입니다"));

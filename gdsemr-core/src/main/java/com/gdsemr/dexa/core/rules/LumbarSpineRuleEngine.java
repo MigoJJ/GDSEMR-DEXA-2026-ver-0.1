@@ -49,38 +49,47 @@ public class LumbarSpineRuleEngine {
             return result;
         }
 
-        // 2. Identify potential discrepancy >= 1.0 between adjacent levels
+        // 2. Identify T-score discrepancy >= 1.0 between any two measured levels (LUMBAR-ADJ-01)
         Map<SpineVertebra, String> discrepancyNotes = new EnumMap<>(SpineVertebra.class);
-        for (int i = 0; i < measured.size() - 1; i++) {
-            SpineVertebra curr = measured.get(i);
-            SpineVertebra next = measured.get(i + 1);
-            if (curr.getLevel() + 1 == next.getLevel()) {
-                Double tCurr = spineData.getVertebraScore(curr).getTScore();
-                Double tNext = spineData.getVertebraScore(next).getTScore();
-                if (tCurr != null && tNext != null) {
-                    double diff = Math.abs(tCurr - tNext);
+        for (int i = 0; i < measured.size(); i++) {
+            for (int j = i + 1; j < measured.size(); j++) {
+                SpineVertebra a = measured.get(i);
+                SpineVertebra b = measured.get(j);
+                Double tA = spineData.getVertebraScore(a).getTScore();
+                Double tB = spineData.getVertebraScore(b).getTScore();
+                if (tA != null && tB != null) {
+                    double diff = Math.abs(tA - tB);
                     if (diff >= 1.0) {
-                        String note = String.format("인접 분절(%s T:%.1f vs %s T:%.1f) 간 편차 %.1f >= 1.0",
-                                curr.getLabel(), tCurr, next.getLabel(), tNext, diff);
-                        discrepancyNotes.put(curr, note);
-                        discrepancyNotes.put(next, note);
+                        String note = String.format("분절(%s T:%.1f vs %s T:%.1f) 간 편차 %.1f >= 1.0",
+                                a.getLabel(), tA, b.getLabel(), tB, diff);
+                        discrepancyNotes.putIfAbsent(a, note);
+                        discrepancyNotes.putIfAbsent(b, note);
                         result.addWarning(String.format("[심평원 심사주의] %s", note));
                     }
                 }
             }
         }
 
-        // 3. Determine excluded vertebrae based on clinical flags and discrepancy
+        // 3. Determine excluded vertebrae. Exclusion requires a documented detail (LUMBAR-EXCL-02)
+        // and, for discrepancy-based exclusion, explicit user confirmation (LUMBAR-EXCL-01).
         Set<SpineVertebra> excluded = new HashSet<>();
         for (SpineVertebra v : measured) {
             LumbarClinicalFlag flag = flagsMap.get(v);
+            boolean hasDetail = flag != null && flag.getDetail() != null && !flag.getDetail().isBlank();
             if (flag != null && flag.getReason() != null && flag.getReason().isJustifiesExclusion()) {
-                excluded.add(v);
-                result.getExclusionFlags().put(v, flag);
+                if (hasDetail) {
+                    excluded.add(v);
+                    result.getExclusionFlags().put(v, flag);
+                } else {
+                    result.addWarning(String.format("[배제 보류] %s: 배제 상세 사유가 없어 배제하지 않음 (LUMBAR-EXCL-02)", v.getLabel()));
+                }
             } else if (discrepancyNotes.containsKey(v) && flag != null && flag.isUserSpecified()) {
-                // User confirmed discrepancy-based exclusion
-                excluded.add(v);
-                result.getExclusionFlags().put(v, new LumbarClinicalFlag(v, LumbarExclusionReason.T_SCORE_DISCREPANCY, discrepancyNotes.get(v), true));
+                if (hasDetail) {
+                    excluded.add(v);
+                    result.getExclusionFlags().put(v, new LumbarClinicalFlag(v, LumbarExclusionReason.T_SCORE_DISCREPANCY, flag.getDetail(), true));
+                } else {
+                    result.addWarning(String.format("[배제 보류] %s: 배제 상세 사유가 없어 배제하지 않음 (LUMBAR-EXCL-02)", v.getLabel()));
+                }
             }
         }
 

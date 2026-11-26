@@ -39,8 +39,9 @@ public class SqliteDxaStorageService implements DxaStorageContract {
         }
 
         String sql = """
-            INSERT INTO patients (patient_id, name, birth_date, age_years, sex, height_cm, weight_kg, ethnic, referring_physician)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO patients (patient_id, name, birth_date, age_years, sex, height_cm, weight_kg, ethnic, referring_physician,
+                                  postmenopausal, bilateral_oophorectomy, fracture_history, kidney_stone, tah_operation, on_hrt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(patient_id) DO UPDATE SET
                 name = excluded.name,
                 birth_date = excluded.birth_date,
@@ -49,7 +50,13 @@ public class SqliteDxaStorageService implements DxaStorageContract {
                 height_cm = excluded.height_cm,
                 weight_kg = excluded.weight_kg,
                 ethnic = excluded.ethnic,
-                referring_physician = excluded.referring_physician;
+                referring_physician = excluded.referring_physician,
+                postmenopausal = excluded.postmenopausal,
+                bilateral_oophorectomy = excluded.bilateral_oophorectomy,
+                fracture_history = excluded.fracture_history,
+                kidney_stone = excluded.kidney_stone,
+                tah_operation = excluded.tah_operation,
+                on_hrt = excluded.on_hrt;
         """;
 
         try (Connection conn = dbManager.getConnection(); PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -62,6 +69,16 @@ public class SqliteDxaStorageService implements DxaStorageContract {
             setDoubleOrNull(stmt, 7, patient.getWeightKg());
             stmt.setString(8, patient.getEthnic());
             stmt.setString(9, patient.getReferringPhysician());
+            if (patient.getPostmenopausal() == null) {
+                stmt.setNull(10, java.sql.Types.INTEGER);
+            } else {
+                stmt.setInt(10, patient.getPostmenopausal() ? 1 : 0);
+            }
+            stmt.setInt(11, patient.isBilateralOophorectomy() ? 1 : 0);
+            stmt.setInt(12, patient.isFractureHistory() ? 1 : 0);
+            stmt.setInt(13, patient.isKidneyStone() ? 1 : 0);
+            stmt.setInt(14, patient.isTahOperation() ? 1 : 0);
+            stmt.setInt(15, patient.isOnHrt() ? 1 : 0);
             stmt.executeUpdate();
         }
     }
@@ -84,6 +101,13 @@ public class SqliteDxaStorageService implements DxaStorageContract {
                     p.setWeightKg(getDoubleOrNull(rs, "weight_kg"));
                     p.setEthnic(rs.getString("ethnic"));
                     p.setReferringPhysician(rs.getString("referring_physician"));
+                    int pm = rs.getInt("postmenopausal");
+                    p.setPostmenopausal(rs.wasNull() ? null : pm == 1);
+                    p.setBilateralOophorectomy(rs.getInt("bilateral_oophorectomy") == 1);
+                    p.setFractureHistory(rs.getInt("fracture_history") == 1);
+                    p.setKidneyStone(rs.getInt("kidney_stone") == 1);
+                    p.setTahOperation(rs.getInt("tah_operation") == 1);
+                    p.setOnHrt(rs.getInt("on_hrt") == 1);
                     return Optional.of(p);
                 }
             }
@@ -358,7 +382,7 @@ public class SqliteDxaStorageService implements DxaStorageContract {
         }
     }
 
-    public void saveTherapyLog(String patientId, kr.co.gdsemr.dexa.engine.TherapyScheduleChecker.TherapyLogEntry entry) throws SQLException {
+    public void saveTherapyLog(String patientId, com.gdsemr.dexa.core.rules.TherapyScheduleRules.TherapyLogEntry entry) throws SQLException {
         String sql = """
             INSERT INTO osteoporosis_therapy_logs (patient_id, event_type, event_date, drug_name, early_reason_noted, notes)
             VALUES (?, ?, ?, ?, ?, ?);
@@ -374,20 +398,20 @@ public class SqliteDxaStorageService implements DxaStorageContract {
         }
     }
 
-    public List<kr.co.gdsemr.dexa.engine.TherapyScheduleChecker.TherapyLogEntry> findTherapyLogsByPatient(String patientId) throws SQLException {
-        List<kr.co.gdsemr.dexa.engine.TherapyScheduleChecker.TherapyLogEntry> list = new ArrayList<>();
+    public List<com.gdsemr.dexa.core.rules.TherapyScheduleRules.TherapyLogEntry> findTherapyLogsByPatient(String patientId) throws SQLException {
+        List<com.gdsemr.dexa.core.rules.TherapyScheduleRules.TherapyLogEntry> list = new ArrayList<>();
         String sql = "SELECT * FROM osteoporosis_therapy_logs WHERE patient_id = ? ORDER BY event_date ASC";
         try (Connection conn = dbManager.getConnection(); PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, patientId);
             try (ResultSet rs = stmt.executeQuery()) {
                 while (rs.next()) {
-                    kr.co.gdsemr.dexa.engine.TherapyScheduleChecker.EventType type =
-                            kr.co.gdsemr.dexa.engine.TherapyScheduleChecker.EventType.valueOf(rs.getString("event_type"));
+                    com.gdsemr.dexa.core.rules.TherapyScheduleRules.EventType type =
+                            com.gdsemr.dexa.core.rules.TherapyScheduleRules.EventType.valueOf(rs.getString("event_type"));
                     LocalDate date = LocalDate.parse(rs.getString("event_date"));
                     String drug = rs.getString("drug_name");
                     boolean earlyNoted = rs.getInt("early_reason_noted") == 1;
                     String notes = rs.getString("notes");
-                    list.add(new kr.co.gdsemr.dexa.engine.TherapyScheduleChecker.TherapyLogEntry(type, date, drug, earlyNoted, notes));
+                    list.add(new com.gdsemr.dexa.core.rules.TherapyScheduleRules.TherapyLogEntry(type, date, drug, earlyNoted, notes));
                 }
             }
         }
