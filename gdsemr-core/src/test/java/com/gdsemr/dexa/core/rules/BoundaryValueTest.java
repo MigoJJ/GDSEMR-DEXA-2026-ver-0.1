@@ -39,7 +39,7 @@ class BoundaryValueTest {
 
     // ==================== Lumbar Spine Adjacent Vertebra Discrepancy ====================
 
-    @ParameterizedTest(name = "Adjacent spine diff: L1={0}, L2={1} → {'difference >= 1.0'? yes : no}")
+    @ParameterizedTest(name = "Adjacent spine diff: L1={0}, L2={1}")
     @CsvSource({
             "-2.0, -3.001, true",   // Diff 1.001 >= 1.0 → exclusion allowed
             "-2.0, -3.0, true",     // Diff 1.0 = 1.0 → exclusion allowed
@@ -187,23 +187,6 @@ class BoundaryValueTest {
         // Simulate the reimbursement check
         boolean isEligible = worstTScore <= -2.5;
         assertThat(isEligible).isEqualTo(expectedEligible);
-    }
-
-    // ==================== OCR Normalization Edge Cases ====================
-
-    @ParameterizedTest(name = "OCR edge: input={0}, output={1}")
-    @CsvSource({
-            "-100, -10.0",    // -100 → -10.0 (boundary of 2-digit rule)
-            "-99, -9.9",      // -99 → -9.9
-            "-10, -1.0",      // -10 → -1.0 (at WHO boundary!)
-            "10, 1.0",        // 10 → 1.0
-            "100, 10.0",      // 100 → 10.0 (edge, beyond T-score range)
-    })
-    @DisplayName("OCR decimal point recovery edge cases")
-    void testOcrNormalizationEdgeCases(String rawText, double expected) {
-        BoneScore score = new BoneScore();
-        Double normalized = com.gdsemr.dexa.core.normalizer.DxaNormalizer.parseAndNormalizeScore(rawText, score, "T-score");
-        assertThat(normalized).isEqualTo(expected);
     }
 
     // ==================== Extreme/Anomalous Values ====================

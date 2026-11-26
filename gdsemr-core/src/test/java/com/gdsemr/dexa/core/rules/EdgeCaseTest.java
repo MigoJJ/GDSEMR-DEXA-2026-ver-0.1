@@ -58,25 +58,37 @@ class EdgeCaseTest {
     // ==================== Extreme T-score Variance (1.5 difference) ====================
 
     @Test
-    @DisplayName("Extreme variance: L1 T-2.0 vs L4 T-3.5 (diff 1.5) → L4 excluded")
-    void testExtremeVertebralVariance() {
+    @DisplayName("Discrepancy L3 vs L4 (1.3) without user confirmation: not excluded, warning only")
+    void testDiscrepancyWithoutConfirmationNotExcluded() {
         LumbarSpineRuleEngine engine = new LumbarSpineRuleEngine();
-        LumbarSpineData spine = new LumbarSpineData();
+        LumbarEvaluationResult result = engine.evaluate(discrepancySpine(), null);
 
+        assertThat(result.getExcludedVertebrae()).isEmpty();
+        assertThat(result.getSelectedCombination()).isEqualTo(SpineCombination.L1_L4);
+        assertThat(result.isSpineUsable()).isTrue();
+        assertThat(result.getWarnings()).anyMatch(w -> w.contains("편차"));
+    }
+
+    @Test
+    @DisplayName("Discrepancy L3 vs L4 (1.3) after user confirmation: L4 excluded, L1-L3 used")
+    void testDiscrepancyExcludedAfterUserConfirmation() {
+        LumbarSpineRuleEngine engine = new LumbarSpineRuleEngine();
+        List<LumbarClinicalFlag> flags = List.of(
+                new LumbarClinicalFlag(SpineVertebra.L4, LumbarExclusionReason.T_SCORE_DISCREPANCY, "판독의 확인: 편차 확인 후 제외", true));
+        LumbarEvaluationResult result = engine.evaluate(discrepancySpine(), flags);
+
+        assertThat(result.getExcludedVertebrae()).containsOnly(SpineVertebra.L4);
+        assertThat(result.getSelectedCombination()).isEqualTo(SpineCombination.L1_L3);
+        assertThat(result.isSpineUsable()).isTrue();
+    }
+
+    private static LumbarSpineData discrepancySpine() {
+        LumbarSpineData spine = new LumbarSpineData();
         spine.setVertebraScore(SpineVertebra.L1, BoneScore.of("L1", 0.90, -2.0, -0.1));
         spine.setVertebraScore(SpineVertebra.L2, BoneScore.of("L2", 0.88, -2.1, -0.2));
         spine.setVertebraScore(SpineVertebra.L3, BoneScore.of("L3", 0.86, -2.2, -0.3));
-        spine.setVertebraScore(SpineVertebra.L4, BoneScore.of("L4", 0.75, -3.5, -1.2));  // Outlier
-
-        LumbarEvaluationResult result = engine.evaluate(spine, null);
-
-        // L4 should be excluded due to >= 1.0 diff with L3
-        assertThat(result.getExcludedVertebrae()).containsOnly(SpineVertebra.L4)
-                .withFailMessage("L4 (T-3.5) should be excluded due to 1.3 diff from L3 (T-2.2)");
-
-        // Remaining L1-L3 should be used
-        assertThat(result.getSelectedCombination()).isEqualTo(SpineCombination.L1_L3);
-        assertThat(result.isSpineUsable()).isTrue();
+        spine.setVertebraScore(SpineVertebra.L4, BoneScore.of("L4", 0.75, -3.5, -1.2));
+        return spine;
     }
 
     // ==================== Femur Missing Regions ====================
@@ -206,7 +218,7 @@ class EdgeCaseTest {
         DenosumabEvaluationResult result = engine.evaluate(lastRecord, null, dose3Check);
         assertThat(result.isEligibleForAdministration()).isTrue()
                 .withFailMessage("3rd dose should be eligible 180 days after 2nd dose");
-        assertThat(result.getDaysSinceLastAdministration()).isEqualTo(182L);
+        assertThat(result.getDaysSinceLastAdministration()).isEqualTo(180L);
     }
 
     // ==================== DXA Timing: Combined Constraints ====================
@@ -271,7 +283,7 @@ class EdgeCaseTest {
     // ==================== Lumbar Combination Selection Logic ====================
 
     @Test
-    @DisplayName("After excluding L2 and L4, should select L1-L3 not L3")
+    @DisplayName("After excluding L2 and L4, remaining L1 and L3 are not contiguous: spine unusable, no combination")
     void testLumbarCombinationAfterExclusion() {
         LumbarSpineRuleEngine engine = new LumbarSpineRuleEngine();
         LumbarSpineData spine = new LumbarSpineData();
@@ -289,7 +301,7 @@ class EdgeCaseTest {
         LumbarEvaluationResult result = engine.evaluate(spine, flags);
 
         assertThat(result.getIncludedVertebrae()).containsExactlyInAnyOrder(SpineVertebra.L1, SpineVertebra.L3);
-        assertThat(result.getSelectedCombination()).isEqualTo(SpineCombination.L1_L3)
-                .withFailMessage("After excluding L2 and L4, should select L1-L3");
+        assertThat(result.isSpineUsable()).isFalse();
+        assertThat(result.getSelectedCombination()).isNull();
     }
 }

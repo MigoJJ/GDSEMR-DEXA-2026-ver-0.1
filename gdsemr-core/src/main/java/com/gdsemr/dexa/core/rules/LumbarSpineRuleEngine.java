@@ -99,10 +99,17 @@ public class LumbarSpineRuleEngine {
             return result;
         }
 
-        result.setSpineUsable(true);
-
         // 5. Select recommended combination based on remaining vertebrae
         SpineCombination recommendedCombo = findBestCombination(remaining, spineData);
+        if (recommendedCombo == null) {
+            result.setSpineUsable(false);
+            result.addWarning(String.format("[심평원 삭감 기준] 잔여 분절 %s 으로 구성되는 연속 복합 행이 없음. 요추 결과 사용 불가, 검토 필요.",
+                    remaining));
+            result.setAuditRationale("잔여 분절이 연속되지 않아 복합 행을 구성할 수 없어 요추 판독 불가 판정.");
+            return result;
+        }
+
+        result.setSpineUsable(true);
         result.setSelectedCombination(recommendedCombo);
 
         if (recommendedCombo != null) {
@@ -188,7 +195,7 @@ public class LumbarSpineRuleEngine {
             return SpineCombination.L3_L4;
         }
 
-        return SpineCombination.L1_L4;
+        return null;
     }
 
     private BoneScore calculateCompositeScore(Set<SpineVertebra> vertebrae, LumbarSpineData spineData) {

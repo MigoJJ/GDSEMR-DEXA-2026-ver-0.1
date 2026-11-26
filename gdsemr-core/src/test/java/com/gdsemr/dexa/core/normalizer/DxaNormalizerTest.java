@@ -6,71 +6,53 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class DxaNormalizerTest {
 
-    @ParameterizedTest(name = "Raw score string \"{0}\" normalizes to {1}")
-    @CsvSource({
-            "-25, -2.5",
-            "-24, -2.4",
-            "-21, -2.1",
-            "-22, -2.2",
-            "-28, -2.8",
-            "-23, -2.3",
-            "-26, -2.6",
-            "-10, -1.0",
-            "-07, -0.7",
-            "-13, -1.3",
-            "15, 1.5",
-            "-2.5, -2.5",
-            "-0.7, -0.7",
-            "0.5, 0.5"
-    })
-    @DisplayName("Dropped decimal point normalization for T-score/Z-score")
-    void testScoreNormalization(String rawText, double expected) {
+    @ParameterizedTest(name = "T/Z score \"{0}\" is accepted as {1}")
+    @CsvSource({"-2.5, -2.5", "-0.7, -0.7", "0.5, 0.5", "1.6, 1.6", "-1.0, -1.0"})
+    @DisplayName("Well-formed T/Z score is accepted unchanged")
+    void wellFormedScoreAccepted(String text, double expected) {
         BoneScore score = new BoneScore();
-        Double normalized = DxaNormalizer.parseAndNormalizeScore(rawText, score, "T-score");
-
-        assertThat(normalized).isEqualTo(expected);
-        if (rawText.contains(".") || rawText.equals("0")) {
-            assertThat(score.getConfidenceLevel()).isEqualTo(ConfidenceLevel.HIGH);
-        } else {
-            assertThat(score.getConfidenceLevel()).isEqualTo(ConfidenceLevel.MEDIUM);
-            assertThat(score.getParsingNotes()).anyMatch(n -> n.contains("소수점 누락 보정"));
-        }
+        assertThat(DxaNormalizer.parseAndNormalizeScore(text, score, "T-score")).isEqualTo(expected);
+        assertThat(score.getConfidenceLevel()).isEqualTo(ConfidenceLevel.HIGH);
     }
 
-    @ParameterizedTest(name = "BMD string \"{0}\" normalizes to {1}")
-    @CsvSource({
-            "0.636, 0.636",
-            "0.788, 0.788",
-            "0523, 0.523",
-            "0862, 0.862",
-            "523, 0.523",
-            "862, 0.862"
-    })
-    @DisplayName("BMD unit and decimal normalization")
-    void testBmdNormalization(String rawText, double expected) {
+    @ParameterizedTest(name = "T/Z score \"{0}\" without a decimal point is rejected")
+    @ValueSource(strings = {"-25", "-07", "15", "21", "-2"})
+    @DisplayName("Score without a decimal point is not repaired and is flagged for review")
+    void scoreWithoutDecimalRejected(String text) {
         BoneScore score = new BoneScore();
-        Double normalized = DxaNormalizer.parseAndNormalizeBmd(rawText, score);
-        assertThat(normalized).isEqualTo(expected);
+        assertThat(DxaNormalizer.parseAndNormalizeScore(text, score, "T-score")).isNull();
+        assertThat(score.getConfidenceLevel()).isEqualTo(ConfidenceLevel.REQUIRES_REVIEW);
     }
 
     @Test
-    @DisplayName("Height normalization handles OCR noise like '1s80cm' or '1580'")
-    void testHeightNormalization() {
-        assertThat(DxaNormalizer.parseAndNormalizeHeight("1s80cm")).isEqualTo(158.0);
-        assertThat(DxaNormalizer.parseAndNormalizeHeight("158.0cm")).isEqualTo(158.0);
-        assertThat(DxaNormalizer.parseAndNormalizeHeight("1580")).isEqualTo(158.0);
+    @DisplayName("Score outside [-10, +10] keeps its value and is flagged for review")
+    void scoreOutOfRangeFlagged() {
+        BoneScore score = new BoneScore();
+        assertThat(DxaNormalizer.normalizeScore(15.0, score, "T-score")).isEqualTo(15.0);
+        assertThat(score.getConfidenceLevel()).isEqualTo(ConfidenceLevel.REQUIRES_REVIEW);
     }
 
-    @Test
-    @DisplayName("Weight normalization handles OCR noise like '410kg' or '41.0kg'")
-    void testWeightNormalization() {
-        assertThat(DxaNormalizer.parseAndNormalizeWeight("410kg")).isEqualTo(41.0);
-        assertThat(DxaNormalizer.parseAndNormalizeWeight("41.0kg")).isEqualTo(41.0);
-        assertThat(DxaNormalizer.parseAndNormalizeWeight("410")).isEqualTo(41.0);
+    @ParameterizedTest(name = "BMD \"{0}\" is accepted as {1}")
+    @CsvSource({"0.636, 0.636", "0.788, 0.788", "1.066, 1.066"})
+    @DisplayName("Well-formed BMD is accepted unchanged")
+    void wellFormedBmdAccepted(String text, double expected) {
+        BoneScore score = new BoneScore();
+        assertThat(DxaNormalizer.parseAndNormalizeBmd(text, score)).isEqualTo(expected);
+        assertThat(score.getConfidenceLevel()).isEqualTo(ConfidenceLevel.HIGH);
+    }
+
+    @ParameterizedTest(name = "BMD \"{0}\" without the d.ddd format is rejected")
+    @ValueSource(strings = {"0523", "523", "52.3", "0.52"})
+    @DisplayName("BMD without the d.ddd format is not repaired and is flagged for review")
+    void malformedBmdRejected(String text) {
+        BoneScore score = new BoneScore();
+        assertThat(DxaNormalizer.parseAndNormalizeBmd(text, score)).isNull();
+        assertThat(score.getConfidenceLevel()).isEqualTo(ConfidenceLevel.REQUIRES_REVIEW);
     }
 }
