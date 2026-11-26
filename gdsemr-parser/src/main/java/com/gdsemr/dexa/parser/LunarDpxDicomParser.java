@@ -23,9 +23,9 @@ import java.util.regex.Pattern;
  * Header fields come from DICOM tags. Table values are read by glyph matching when the report layout
  * matches a verified configuration; anything that cannot be rebuilt exactly is flagged for review.
  */
-public class LunarDpxPdfParser implements DxaParsingContract {
+public class LunarDpxDicomParser implements DxaParsingContract {
 
-    private static final Logger logger = LoggerFactory.getLogger(LunarDpxPdfParser.class);
+    private static final Logger logger = LoggerFactory.getLogger(LunarDpxDicomParser.class);
 
     private static final String MODEL = "Lunar DPX";
     private static final String SOFTWARE = "13.60.033";

@@ -1,3 +1,5 @@
+> **보관 문서 (OCR/PDF 시절 기록).** 현재 코드와 무관합니다. 현재 구조는 CLAUDE.md를 보십시오.
+
 # 🔴 버그 보고서: OCR T-score 부호 오류 (Sign Error)
 
 **심각도**: 🔴 **CRITICAL — 의료 오진 위험**  

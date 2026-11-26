@@ -21,7 +21,7 @@ class DicomSecondSampleTest {
 
     private static DxaScanData scan() throws Exception {
         if (parsed == null) {
-            parsed = new LunarDpxPdfParser().parse(SampleFiles.sample("dicom005_001.dcm"));
+            parsed = new LunarDpxDicomParser().parse(SampleFiles.sample("dicom005_001.dcm"));
         }
         return parsed;
     }

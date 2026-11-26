@@ -4,7 +4,7 @@ import com.gdsemr.dexa.core.contract.DxaParsingContract;
 import com.gdsemr.dexa.core.contract.DxaStorageContract;
 import com.gdsemr.dexa.core.model.*;
 import com.gdsemr.dexa.core.rules.DxaInterpretationEngine;
-import com.gdsemr.dexa.parser.LunarDpxPdfParser;
+import com.gdsemr.dexa.parser.LunarDpxDicomParser;
 import com.gdsemr.dexa.storage.DatabaseManager;
 import com.gdsemr.dexa.storage.SqliteDxaStorageService;
 import org.slf4j.Logger;
@@ -27,7 +27,7 @@ public class EmrIntegrationService {
     private final DxaInterpretationEngine interpretationEngine;
 
     public EmrIntegrationService() {
-        this(new LunarDpxPdfParser(), new SqliteDxaStorageService(new DatabaseManager()), new DxaInterpretationEngine());
+        this(new LunarDpxDicomParser(), new SqliteDxaStorageService(new DatabaseManager()), new DxaInterpretationEngine());
     }
 
     public EmrIntegrationService(DxaParsingContract parser, DxaStorageContract storage, DxaInterpretationEngine interpretationEngine) {

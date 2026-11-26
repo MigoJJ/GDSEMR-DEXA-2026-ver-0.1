@@ -29,7 +29,7 @@ GDSEMR-DEXA-2026 (root)
 **gdsemr-parser:**
 - `DicomFile` — Minimal reader for uncompressed Implicit/Explicit VR Little Endian DICOM (CP949 text fallback)
 - `GlyphTableReader` — Pixel-exact glyph matching over `lunar-dpx-13.60.glyphs` (learned from dicom003). Undecodable cells return null
-- `LunarDpxPdfParser` — Header from DICOM tags; table values read only for the verified layout (Lunar DPX, 13.60.033, All sites, 852×1100). Unreadable or inconsistent values are flagged REQUIRES_REVIEW, never rewritten
+- `LunarDpxDicomParser` — Header from DICOM tags; table values read only for the verified layout (Lunar DPX, 13.60.033, All sites, 852×1100). Unreadable or inconsistent values are flagged REQUIRES_REVIEW, never rewritten
 
 **Table extraction plan (pixel glyph matching, not OCR):** The report tables are rendered with a fixed 8px bitmap font, so identical digits share identical pixels. Recognize each glyph by exact pixel reconstruction; if a cell cannot be reconstructed exactly, leave it unknown and flag REQUIRES_REVIEW. Apply only when Manufacturer Model Name = Lunar DPX and Software Versions = 13.60.033 with a known layout (ProtocolName). Validate with format, range, T/Z sign vs YA%/AM% (cross-check only, never to rewrite values), and combination-BMD consistency checks.
 

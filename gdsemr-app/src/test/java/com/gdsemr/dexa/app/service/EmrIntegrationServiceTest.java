@@ -2,7 +2,7 @@ package com.gdsemr.dexa.app.service;
 
 import com.gdsemr.dexa.core.model.*;
 import com.gdsemr.dexa.core.rules.DxaInterpretationEngine;
-import com.gdsemr.dexa.parser.LunarDpxPdfParser;
+import com.gdsemr.dexa.parser.LunarDpxDicomParser;
 import com.gdsemr.dexa.storage.DatabaseManager;
 import com.gdsemr.dexa.storage.SqliteDxaStorageService;
 import org.junit.jupiter.api.AfterEach;
@@ -31,7 +31,7 @@ class EmrIntegrationServiceTest {
         tempDb.deleteOnExit();
         dbManager = new DatabaseManager("jdbc:sqlite:" + tempDb.getAbsolutePath());
         SqliteDxaStorageService storageService = new SqliteDxaStorageService(dbManager);
-        LunarDpxPdfParser parser = new LunarDpxPdfParser();
+        LunarDpxDicomParser parser = new LunarDpxDicomParser();
         DxaInterpretationEngine engine = new DxaInterpretationEngine();
 
         emrService = new EmrIntegrationService(parser, storageService, engine);
