@@ -1,0 +1,625 @@
+package com.gdsemr.dexa.app.ui;
+
+import com.gdsemr.dexa.app.service.EmrIntegrationService;
+import com.gdsemr.dexa.core.model.*;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.*;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.layout.*;
+import javafx.stage.FileChooser;
+import javafx.stage.Stage;
+
+import java.io.File;
+import java.time.LocalDate;
+import java.util.*;
+
+/**
+ * Main JavaFX View for GDSEMR-DEXA-2026.
+ */
+public class DexaMainView extends BorderPane {
+
+    private final EmrIntegrationService emrService;
+    private final Stage stage;
+
+    // Data State
+    private DxaScanData currentScanData;
+    private OverallDxaDiagnosis currentDiagnosis;
+    private final Map<SpineVertebra, CheckBox> spineExcludeBoxes = new EnumMap<>(SpineVertebra.class);
+    private final Map<SpineVertebra, ComboBox<LumbarExclusionReason>> spineReasonCombos = new EnumMap<>(SpineVertebra.class);
+
+    // Header UI
+    private Label patientNameLabel;
+    private Label patientIdLabel;
+    private Label patientMetaLabel;
+    private Label examMetaLabel;
+    private Label statusLabel;
+
+    // Spine UI
+    private VBox spineRowsBox;
+    private Label spineResultSummaryLabel;
+    private Label spineAuditAlertLabel;
+
+    // Femur UI
+    private VBox femurRowsBox;
+    private Label femurResultSummaryLabel;
+
+    // Denosumab UI
+    private DatePicker lastDenosumabDatePicker;
+    private Label denosumabStatusLabel;
+    private Label dxaFollowUpStatusLabel;
+
+    // Report & Summary UI
+    private Label worstRegionLabel;
+    private Label worstTScoreLabel;
+    private Label whoDiagnosisBadge;
+    private Label reimbursementBadge;
+    private TextArea reportTextArea;
+
+    public DexaMainView(Stage stage, EmrIntegrationService emrService) {
+        this.stage = stage;
+        this.emrService = emrService;
+
+        setPadding(new Insets(10));
+        setTop(createTopHeader());
+        setCenter(createMainContent());
+        setBottom(createBottomStatusBar());
+
+        // Preload default DICOM sample if available
+        File defaultFile = new File("/home/ittia/ittia/GDSEMR-DEXA-2026/DEXA_pdf_data/dicom003_001.dcm");
+        if (defaultFile.exists()) {
+            loadFile(defaultFile);
+        }
+    }
+
+    private Node createTopHeader() {
+        VBox headerBox = new VBox(8);
+        headerBox.setPadding(new Insets(5, 5, 12, 5));
+        headerBox.setStyle("-fx-border-color: #dcdcdc; -fx-border-width: 0 0 1 0;");
+
+        // Action Toolbar
+        HBox toolBar = new HBox(10);
+        toolBar.setAlignment(Pos.CENTER_LEFT);
+
+        Label title = new Label("GDSEMR-DEXA-2026");
+        title.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #1a365d;");
+
+        Label subtitle = new Label("DEXA 판독 및 급여 적정성 검증");
+        subtitle.setStyle("-fx-font-size: 13px; -fx-text-fill: #718096;");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button openPdfBtn = new Button("📂 DICOM 검사지 선택");
+        openPdfBtn.setOnAction(e -> handleOpenFile());
+
+        Button reloadYayBtn = new Button("⚡ 샘플 DICOM 다시 불러오기");
+        reloadYayBtn.setOnAction(e -> {
+            File yay = new File("/home/ittia/ittia/GDSEMR-DEXA-2026/DEXA_pdf_data/dicom003_001.dcm");
+            if (yay.exists()) loadFile(yay);
+        });
+
+        Button copyReportBtn = new Button("📋 소견서 클립보드 복사");
+        copyReportBtn.setStyle("-fx-background-color: #3182ce; -fx-text-fill: white; -fx-font-weight: bold;");
+        copyReportBtn.setOnAction(e -> copyReportToClipboard());
+
+        Button saveEmrBtn = new Button("💾 EMR 저장");
+        saveEmrBtn.setStyle("-fx-background-color: #38a169; -fx-text-fill: white; -fx-font-weight: bold;");
+        saveEmrBtn.setOnAction(e -> handleSaveToEmr());
+
+        toolBar.getChildren().addAll(title, subtitle, spacer, openPdfBtn, reloadYayBtn, copyReportBtn, saveEmrBtn);
+
+        // Patient / Exam Banner
+        HBox banner = new HBox(20);
+        banner.setStyle("-fx-background-color: #edf2f7; -fx-padding: 8; -fx-background-radius: 6;");
+        banner.setAlignment(Pos.CENTER_LEFT);
+
+        patientNameLabel = new Label("환자명: -");
+        patientNameLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
+
+        patientIdLabel = new Label("등록번호: -");
+        patientMetaLabel = new Label("성별/연령/신체: -");
+        examMetaLabel = new Label("검사일자/장비: -");
+
+        banner.getChildren().addAll(patientNameLabel, patientIdLabel, patientMetaLabel, examMetaLabel);
+
+        headerBox.getChildren().addAll(toolBar, banner);
+        return headerBox;
+    }
+
+    private Node createMainContent() {
+        SplitPane splitPane = new SplitPane();
+        splitPane.setDividerPositions(0.52);
+
+        // Left: Measurements, Exclusion controls, and Denosumab tracker
+        VBox leftPanel = new VBox(12);
+        leftPanel.setPadding(new Insets(10));
+
+        leftPanel.getChildren().addAll(
+                createSpineSection(),
+                createFemurSection(),
+                createDenosumabSection()
+        );
+
+        ScrollPane leftScroll = new ScrollPane(leftPanel);
+        leftScroll.setFitToWidth(true);
+
+        // Right: Diagnosis, WHO classification, and EMR draft report
+        VBox rightPanel = new VBox(12);
+        rightPanel.setPadding(new Insets(10));
+        rightPanel.getChildren().addAll(
+                createDiagnosisSummarySection(),
+                createReportDraftSection()
+        );
+
+        splitPane.getItems().addAll(leftScroll, rightPanel);
+        return splitPane;
+    }
+
+    private Node createSpineSection() {
+        VBox box = new VBox(6);
+        box.setStyle("-fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-padding: 10; -fx-background-color: white;");
+
+        HBox titleBox = new HBox(8);
+        titleBox.setAlignment(Pos.CENTER_LEFT);
+        Label title = new Label("1. 요추 (AP Spine L1-L4) 측정치 및 분절 배제 관리");
+        title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #2b6cb0;");
+        titleBox.getChildren().add(title);
+
+        spineRowsBox = new VBox(6);
+
+        for (SpineVertebra v : SpineVertebra.allLevels()) {
+            HBox row = new HBox(10);
+            row.setAlignment(Pos.CENTER_LEFT);
+
+            Label name = new Label(v.getLabel());
+            name.setPrefWidth(35);
+            name.setStyle("-fx-font-weight: bold;");
+
+            Label valuesLabel = new Label("BMD: - | T: - | Z: -");
+            valuesLabel.setPrefWidth(210);
+
+            CheckBox excludeBox = new CheckBox("배제");
+            spineExcludeBoxes.put(v, excludeBox);
+
+            ComboBox<LumbarExclusionReason> reasonCombo = new ComboBox<>();
+            reasonCombo.getItems().addAll(
+                    LumbarExclusionReason.T_SCORE_DISCREPANCY,
+                    LumbarExclusionReason.DEGENERATIVE_CHANGE,
+                    LumbarExclusionReason.COMPRESSION_FRACTURE,
+                    LumbarExclusionReason.HARDWARE_ARTIFACT,
+                    LumbarExclusionReason.OTHER
+            );
+            reasonCombo.setValue(LumbarExclusionReason.DEGENERATIVE_CHANGE);
+            reasonCombo.setPrefWidth(230);
+            reasonCombo.setDisable(true);
+            spineReasonCombos.put(v, reasonCombo);
+
+            excludeBox.selectedProperty().addListener((obs, oldV, newV) -> {
+                reasonCombo.setDisable(!newV);
+                triggerLiveReInterpretation();
+            });
+
+            reasonCombo.setOnAction(e -> triggerLiveReInterpretation());
+
+            row.getChildren().addAll(name, valuesLabel, excludeBox, reasonCombo);
+            spineRowsBox.getChildren().add(row);
+        }
+
+        spineResultSummaryLabel = new Label("요추 선택 조합: -");
+        spineResultSummaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #2d3748;");
+
+        spineAuditAlertLabel = new Label("심평원 심사 지침 검토 대기");
+        spineAuditAlertLabel.setStyle("-fx-padding: 6; -fx-background-color: #ebf8ff; -fx-text-fill: #2b6cb0; -fx-background-radius: 4;");
+        spineAuditAlertLabel.setWrapText(true);
+
+        box.getChildren().addAll(titleBox, spineRowsBox, spineResultSummaryLabel, spineAuditAlertLabel);
+        return box;
+    }
+
+    private Node createFemurSection() {
+        VBox box = new VBox(6);
+        box.setStyle("-fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-padding: 10; -fx-background-color: white;");
+
+        Label title = new Label("2. 대퇴골 (Femur) 측정치 및 진단 기준");
+        title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #2b6cb0;");
+
+        femurRowsBox = new VBox(4);
+        Label note = new Label("※ 심평원 기준: Total 및 Neck 중 최저치 인정 (Wards/Troch 단독 측정 불가)");
+        note.setStyle("-fx-font-size: 11px; -fx-text-fill: #718096;");
+
+        femurResultSummaryLabel = new Label("대퇴골 판정 기준: -");
+        femurResultSummaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #2d3748;");
+
+        box.getChildren().addAll(title, femurRowsBox, note, femurResultSummaryLabel);
+        return box;
+    }
+
+    private Node createDenosumabSection() {
+        VBox box = new VBox(6);
+        box.setStyle("-fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-padding: 10; -fx-background-color: white;");
+
+        Label title = new Label("3. 데노수맙(프롤리아) 투여 및 추적검사 주기 관리");
+        title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #2b6cb0;");
+
+        HBox inputRow = new HBox(10);
+        inputRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label dateLabel = new Label("직전 투여일:");
+        lastDenosumabDatePicker = new DatePicker();
+        lastDenosumabDatePicker.setOnAction(e -> triggerLiveReInterpretation());
+
+        Button addDoseBtn = new Button("투여 이력 등록");
+        addDoseBtn.setOnAction(e -> handleAddDenosumabDose());
+
+        inputRow.getChildren().addAll(dateLabel, lastDenosumabDatePicker, addDoseBtn);
+
+        denosumabStatusLabel = new Label("투여 주기: 미등록");
+        denosumabStatusLabel.setWrapText(true);
+
+        dxaFollowUpStatusLabel = new Label("DXA 추적검사 적정 시점: -");
+        dxaFollowUpStatusLabel.setWrapText(true);
+
+        box.getChildren().addAll(title, inputRow, denosumabStatusLabel, dxaFollowUpStatusLabel);
+        return box;
+    }
+
+    private Node createDiagnosisSummarySection() {
+        VBox box = new VBox(8);
+        box.setStyle("-fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-padding: 10; -fx-background-color: white;");
+
+        Label title = new Label("종합 진단 및 급여 적정성 판정");
+        title.setStyle("-fx-font-weight: bold; -fx-font-size: 15px; -fx-text-fill: #1a202c;");
+
+        HBox badges = new HBox(10);
+        badges.setAlignment(Pos.CENTER_LEFT);
+
+        whoDiagnosisBadge = new Label("WHO 분류: -");
+        whoDiagnosisBadge.setStyle("-fx-background-color: #e2e8f0; -fx-padding: 6 12; -fx-font-weight: bold; -fx-background-radius: 12;");
+
+        reimbursementBadge = new Label("급여 인정 여부: -");
+        reimbursementBadge.setStyle("-fx-background-color: #e2e8f0; -fx-padding: 6 12; -fx-font-weight: bold; -fx-background-radius: 12;");
+
+        badges.getChildren().addAll(whoDiagnosisBadge, reimbursementBadge);
+
+        HBox valuesRow = new HBox(20);
+        worstRegionLabel = new Label("최저 부위: -");
+        worstRegionLabel.setStyle("-fx-font-size: 13px; -fx-font-weight: bold;");
+
+        worstTScoreLabel = new Label("최저 T-score: -");
+        worstTScoreLabel.setStyle("-fx-font-size: 13px; -fx-font-weight: bold;");
+
+        valuesRow.getChildren().addAll(worstRegionLabel, worstTScoreLabel);
+
+        box.getChildren().addAll(title, badges, valuesRow);
+        return box;
+    }
+
+    private Node createReportDraftSection() {
+        VBox box = new VBox(6);
+        VBox.setVgrow(box, Priority.ALWAYS);
+
+        HBox reportHeader = new HBox(10);
+        reportHeader.setAlignment(Pos.CENTER_LEFT);
+        Label title = new Label("EMR 판독 소견서 초안");
+        title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button copyBtn = new Button("소견서 복사");
+        copyBtn.setOnAction(e -> copyReportToClipboard());
+        reportHeader.getChildren().addAll(title, spacer, copyBtn);
+
+        reportTextArea = new TextArea();
+        reportTextArea.setStyle("-fx-font-family: 'Consolas', 'Courier New', monospace; -fx-font-size: 12px;");
+        reportTextArea.setEditable(true);
+        VBox.setVgrow(reportTextArea, Priority.ALWAYS);
+
+        box.getChildren().addAll(reportHeader, reportTextArea);
+        return box;
+    }
+
+    private Node createBottomStatusBar() {
+        HBox statusBar = new HBox(15);
+        statusBar.setPadding(new Insets(5));
+        statusBar.setStyle("-fx-border-color: #e2e8f0; -fx-border-width: 1 0 0 0;");
+        statusBar.setAlignment(Pos.CENTER_LEFT);
+
+        statusLabel = new Label("시스템 준비 완료.");
+        statusLabel.setStyle("-fx-text-fill: #4a5568; -fx-font-size: 12px;");
+
+        statusBar.getChildren().add(statusLabel);
+        return statusBar;
+    }
+
+    private void handleOpenFile() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("DEXA 검사 결과지(DICOM) 선택");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("DICOM Files (*.dcm)", "*.dcm"));
+        File initial = new File("/home/ittia/ittia/GDSEMR-DEXA-2026/DEXA_pdf_data");
+        if (initial.exists()) {
+            chooser.setInitialDirectory(initial);
+        }
+        File selected = chooser.showOpenDialog(stage);
+        if (selected != null) {
+            loadFile(selected);
+        }
+    }
+
+    public void loadFile(File file) {
+        try {
+            statusLabel.setText("DICOM 파싱 중: " + file.getName() + "...");
+            this.currentScanData = emrService.loadAndParsePdf(file);
+            updateViewWithScanData();
+            triggerLiveReInterpretation();
+            statusLabel.setText("검사지 파싱 성공: " + file.getName());
+        } catch (Exception e) {
+            statusLabel.setText("파싱 오류: " + e.getMessage());
+            showAlert("파일 열기 실패", "DEXA DICOM을 파싱하는 중 오류가 발생했습니다: " + e.getMessage());
+        }
+    }
+
+    private void updateViewWithScanData() {
+        if (currentScanData == null) return;
+
+        PatientInfo p = currentScanData.getPatient();
+        DxaExamInfo e = currentScanData.getExam();
+
+        patientNameLabel.setText("환자명: " + (p.getName() != null ? p.getName() : "-"));
+        patientIdLabel.setText("등록번호: " + (p.getPatientId() != null ? p.getPatientId() : "-"));
+        patientMetaLabel.setText(String.format("성별/연령/신체: %s / %.1f세 / %.1fcm, %.1fkg",
+                p.getSex() != null ? p.getSex() : "-",
+                p.getAgeYears() != null ? p.getAgeYears() : 0.0,
+                p.getHeightCm() != null ? p.getHeightCm() : 0.0,
+                p.getWeightKg() != null ? p.getWeightKg() : 0.0));
+        examMetaLabel.setText(String.format("검사일자/장비: %s / %s (%s)",
+                e.getExamDate() != null ? e.getExamDate().toString() : "-",
+                e.getEquipmentModel() != null ? e.getEquipmentModel() : "-",
+                e.getHospitalName() != null ? e.getHospitalName() : "-"));
+
+        // Update Spine individual rows
+        LumbarSpineData spine = currentScanData.getLumbarSpine();
+        int idx = 0;
+        for (SpineVertebra v : SpineVertebra.allLevels()) {
+            if (idx < spineRowsBox.getChildren().size()) {
+                HBox row = (HBox) spineRowsBox.getChildren().get(idx);
+                Label valLabel = (Label) row.getChildren().get(1);
+                BoneScore score = spine.getVertebraScore(v);
+                if (score != null) {
+                    valLabel.setText(String.format("BMD: %.3f | T: %.1f | Z: %.1f",
+                            score.getBmd() != null ? score.getBmd() : 0.0,
+                            score.getTScore() != null ? score.getTScore() : 0.0,
+                            score.getZScore() != null ? score.getZScore() : 0.0));
+                } else {
+                    valLabel.setText("측정치 없음");
+                }
+            }
+            idx++;
+        }
+
+        // Update Femur rows
+        femurRowsBox.getChildren().clear();
+        FemurData femur = currentScanData.getFemur();
+        addFemurRow("Neck", femur.getNeck());
+        addFemurRow("Total", femur.getTotal());
+        addFemurRow("Wards", femur.getWards());
+        addFemurRow("Troch", femur.getTroch());
+        addFemurRow("Shaft", femur.getShaft());
+
+        // Check previous Denosumab record in DB
+        try {
+            if (p.getPatientId() != null) {
+                List<DenosumabAdministrationRecord> list = emrService.getDenosumabHistory(p.getPatientId());
+                if (!list.isEmpty()) {
+                    lastDenosumabDatePicker.setValue(list.get(0).getAdministrationDate());
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void addFemurRow(String reg, BoneScore score) {
+        HBox row = new HBox(15);
+        row.setAlignment(Pos.CENTER_LEFT);
+        Label name = new Label(String.format("%-6s", reg));
+        name.setStyle("-fx-font-weight: bold; -fx-pref-width: 50;");
+
+        Label val;
+        if (score != null) {
+            val = new Label(String.format("BMD: %.3f g/cm²  |  T-score: %.1f  |  Z-score: %.1f",
+                    score.getBmd() != null ? score.getBmd() : 0.0,
+                    score.getTScore() != null ? score.getTScore() : 0.0,
+                    score.getZScore() != null ? score.getZScore() : 0.0));
+        } else {
+            val = new Label("측정치 없음");
+        }
+        row.getChildren().addAll(name, val);
+        femurRowsBox.getChildren().add(row);
+    }
+
+    private void triggerLiveReInterpretation() {
+        if (currentScanData == null) return;
+
+        List<LumbarClinicalFlag> flags = new ArrayList<>();
+        for (SpineVertebra v : SpineVertebra.allLevels()) {
+            CheckBox cb = spineExcludeBoxes.get(v);
+            if (cb != null && cb.isSelected()) {
+                ComboBox<LumbarExclusionReason> combo = spineReasonCombos.get(v);
+                LumbarExclusionReason reason = combo != null ? combo.getValue() : LumbarExclusionReason.DEGENERATIVE_CHANGE;
+                flags.add(new LumbarClinicalFlag(v, reason, reason.getDescription(), true));
+            }
+        }
+
+        DenosumabAdministrationRecord lastRecord = null;
+        if (lastDenosumabDatePicker.getValue() != null) {
+            lastRecord = new DenosumabAdministrationRecord(
+                    currentScanData.getPatient().getPatientId(),
+                    lastDenosumabDatePicker.getValue(),
+                    -2.5
+            );
+        }
+
+        try {
+            this.currentDiagnosis = emrService.interpret(currentScanData, flags, lastRecord, LocalDate.now());
+            updateViewWithDiagnosis();
+        } catch (Exception e) {
+            statusLabel.setText("판독 오류: " + e.getMessage());
+        }
+    }
+
+    private void updateViewWithDiagnosis() {
+        if (currentDiagnosis == null) return;
+
+        LumbarEvaluationResult lumbar = currentDiagnosis.getLumbarEvaluation();
+        FemurEvaluationResult femur = currentDiagnosis.getFemurEvaluation();
+        DenosumabEvaluationResult denosumab = currentDiagnosis.getDenosumabEvaluation();
+
+        // 1. Spine Summary
+        if (lumbar.isSpineUsable() && lumbar.getSelectedCombination() != null && lumbar.getSelectedScore() != null) {
+            spineResultSummaryLabel.setText(String.format("요추 선택 조합: %s (BMD %.3f, T-score %.1f)",
+                    lumbar.getSelectedCombination().getLabel(),
+                    lumbar.getSelectedScore().getBmd() != null ? lumbar.getSelectedScore().getBmd() : 0.0,
+                    lumbar.getSelectedScore().getTScore() != null ? lumbar.getSelectedScore().getTScore() : 0.0));
+            spineResultSummaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #276749;");
+        } else {
+            spineResultSummaryLabel.setText("요추 선택 조합: [청구/판정 불가 - 최소 2부위 적합 분절 미달]");
+            spineResultSummaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #c53030;");
+        }
+
+        // Spine Warnings & Rationale
+        StringBuilder spineAudit = new StringBuilder(lumbar.getAuditRationale());
+        for (String w : lumbar.getWarnings()) {
+            spineAudit.append("\n• ").append(w);
+        }
+        spineAuditAlertLabel.setText(spineAudit.toString());
+        if (!lumbar.isSpineUsable() || lumbar.isCutRiskAlert()) {
+            spineAuditAlertLabel.setStyle("-fx-padding: 6; -fx-background-color: #fff5f5; -fx-text-fill: #c53030; -fx-background-radius: 4; -fx-font-weight: bold;");
+        } else {
+            spineAuditAlertLabel.setStyle("-fx-padding: 6; -fx-background-color: #ebf8ff; -fx-text-fill: #2b6cb0; -fx-background-radius: 4;");
+        }
+
+        // 2. Femur Summary
+        if (femur.getSelectedScore() != null) {
+            femurResultSummaryLabel.setText(String.format("대퇴골 판정 기준: %s (BMD %.3f, T-score %.1f) - %s",
+                    femur.getSelectedRegion(),
+                    femur.getSelectedScore().getBmd() != null ? femur.getSelectedScore().getBmd() : 0.0,
+                    femur.getSelectedScore().getTScore() != null ? femur.getSelectedScore().getTScore() : 0.0,
+                    femur.getRationale() != null ? femur.getRationale() : ""));
+        }
+
+        // 3. Denosumab Status
+        if (denosumab != null && denosumab.getLastAdministrationDate() != null) {
+            String adminText = String.format("투여 간격: %s (%d일 경과, %s)",
+                    denosumab.isEarlyAdministrationRisk() ? "⚠️ 삭감 위험 (조기 투여)" : "✅ 적정 투여 가능",
+                    denosumab.getDaysSinceLastAdministration() != null ? denosumab.getDaysSinceLastAdministration() : 0,
+                    denosumab.getNextEligibleAdministrationDate() != null ? "차기 적격일: " + denosumab.getNextEligibleAdministrationDate() : "");
+            denosumabStatusLabel.setText(adminText);
+            denosumabStatusLabel.setStyle(denosumab.isEarlyAdministrationRisk()
+                    ? "-fx-text-fill: #c53030; -fx-font-weight: bold;" : "-fx-text-fill: #276749; -fx-font-weight: bold;");
+
+            String dxaText = String.format("DXA 추적검사: %s (%s)",
+                    denosumab.isEarlyDxaRisk() ? "⚠️ 조기 검사 삭감 주의" : "✅ 급여 인정 가능",
+                    denosumab.getNextEligibleDxaFollowUpDate() != null ? "적정 시점: " + denosumab.getNextEligibleDxaFollowUpDate() : "");
+            dxaFollowUpStatusLabel.setText(dxaText);
+            dxaFollowUpStatusLabel.setStyle(denosumab.isEarlyDxaRisk()
+                    ? "-fx-text-fill: #c53030;" : "-fx-text-fill: #276749;");
+        } else {
+            denosumabStatusLabel.setText("투여 주기: 직전 투여 이력 없음");
+            denosumabStatusLabel.setStyle("-fx-text-fill: #718096;");
+            dxaFollowUpStatusLabel.setText("DXA 추적검사 적정 시점: 1년(365일) 간격 권고");
+            dxaFollowUpStatusLabel.setStyle("-fx-text-fill: #718096;");
+        }
+
+        // 4. Badges & Top Summary
+        worstRegionLabel.setText("최저 부위: " + currentDiagnosis.getWorstRegion());
+        worstTScoreLabel.setText(String.format("최저 T-score: %.1f (BMD %.3f)",
+                currentDiagnosis.getWorstTScore() != null ? currentDiagnosis.getWorstTScore() : 0.0,
+                currentDiagnosis.getWorstBmd() != null ? currentDiagnosis.getWorstBmd() : 0.0));
+
+        WhoClassification who = currentDiagnosis.getWhoClassification();
+        if (who == WhoClassification.OSTEOPOROSIS) {
+            whoDiagnosisBadge.setText("WHO 진단: 골다공증 (Osteoporosis)");
+            whoDiagnosisBadge.setStyle("-fx-background-color: #feb2b2; -fx-text-fill: #9b2c2c; -fx-padding: 6 12; -fx-font-weight: bold; -fx-background-radius: 12;");
+        } else if (who == WhoClassification.OSTEOPENIA) {
+            whoDiagnosisBadge.setText("WHO 진단: 골감소증 (Osteopenia)");
+            whoDiagnosisBadge.setStyle("-fx-background-color: #feebc8; -fx-text-fill: #7b341e; -fx-padding: 6 12; -fx-font-weight: bold; -fx-background-radius: 12;");
+        } else {
+            whoDiagnosisBadge.setText("WHO 진단: 정상 (Normal)");
+            whoDiagnosisBadge.setStyle("-fx-background-color: #c6f6d5; -fx-text-fill: #22543d; -fx-padding: 6 12; -fx-font-weight: bold; -fx-background-radius: 12;");
+        }
+
+        if (currentDiagnosis.isHiraReimbursementEligible()) {
+            reimbursementBadge.setText("보험 급여 인정 (T ≤ -2.5)");
+            reimbursementBadge.setStyle("-fx-background-color: #c6f6d5; -fx-text-fill: #22543d; -fx-padding: 6 12; -fx-font-weight: bold; -fx-background-radius: 12;");
+        } else {
+            reimbursementBadge.setText("비급여 / 선별급여 대상 (T > -2.5)");
+            reimbursementBadge.setStyle("-fx-background-color: #edf2f7; -fx-text-fill: #4a5568; -fx-padding: 6 12; -fx-font-weight: bold; -fx-background-radius: 12;");
+        }
+
+        // 5. Draft Report Text
+        reportTextArea.setText(currentDiagnosis.getDraftReportText());
+    }
+
+    private void copyReportToClipboard() {
+        if (reportTextArea == null || reportTextArea.getText().isBlank()) {
+            showAlert("복사 실패", "복사할 소견서 내용이 없습니다.");
+            return;
+        }
+        Clipboard clipboard = Clipboard.getSystemClipboard();
+        ClipboardContent content = new ClipboardContent();
+        content.putString(reportTextArea.getText());
+        clipboard.setContent(content);
+        statusLabel.setText("✅ 판독 소견서가 클립보드에 복사되었습니다. EMR 텍스트창에 Ctrl+V로 붙여넣으세요.");
+    }
+
+    private void handleSaveToEmr() {
+        if (currentScanData == null || currentDiagnosis == null) {
+            showAlert("저장 실패", "저장할 검사 데이터가 없습니다. 먼저 DICOM을 로드하세요.");
+            return;
+        }
+
+        try {
+            long examId = emrService.saveToEmr(currentScanData, currentDiagnosis);
+            statusLabel.setText(String.format("✅ EMR DB 영속 저장 성공 (검사 ID: %d, 환자: %s)",
+                    examId, currentScanData.getPatient().getName()));
+            showAlert("저장 완료", String.format("검사 결과가 성공적으로 EMR 데이터베이스에 저장되었습니다.\n검사 일련번호: %d", examId));
+        } catch (Exception e) {
+            statusLabel.setText("EMR 저장 실패: " + e.getMessage());
+            showAlert("저장 오류", "EMR 데이터베이스 저장 중 오류가 발생했습니다: " + e.getMessage());
+        }
+    }
+
+    private void handleAddDenosumabDose() {
+        if (currentScanData == null || currentScanData.getPatient().getPatientId() == null) {
+            showAlert("오류", "먼저 환자 검사지를 로드하세요.");
+            return;
+        }
+
+        LocalDate doseDate = lastDenosumabDatePicker.getValue();
+        if (doseDate == null) {
+            showAlert("입력 오류", "등록할 투여 일자를 선택하세요.");
+            return;
+        }
+
+        try {
+            String patientId = currentScanData.getPatient().getPatientId();
+            emrService.recordDenosumabInjection(patientId, doseDate, currentDiagnosis != null ? currentDiagnosis.getWorstTScore() : null, "사용자 등록");
+            triggerLiveReInterpretation();
+            statusLabel.setText("✅ 데노수맙 투여 이력이 등록되었습니다: " + doseDate);
+            showAlert("등록 완료", "데노수맙 투여 기록이 EMR DB에 저장되었습니다: " + doseDate);
+        } catch (Exception e) {
+            showAlert("오류", "데노수맙 이력 저장 실패: " + e.getMessage());
+        }
+    }
+
+    private void showAlert(String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.setContentText(message);
+        alert.showAndWait();
+    }
+}

@@ -1,0 +1,217 @@
+package com.gdsemr.dexa.core.rules;
+
+import com.gdsemr.dexa.core.model.*;
+
+import java.util.*;
+
+/**
+ * HIRA (건강보험심사평가원 다334가) 요추(AP Spine L1-L4) 평가 및 삭감 방지 규칙 엔진.
+ *
+ * 핵심 규칙:
+ * 1. 최소 2부위 이상의 적합 부위가 평가에 포함되어야 함 (3부위 이상 배제 시 요추 결과 판정 불가).
+ * 2. 임의로 T-score가 낮은 2개 분절만을 선택하는 체리피킹은 삭감 대상.
+ * 3. 배제 사유:
+ *    - 인접 분절 간 T-score 편차 >= 1.0
+ *    - 퇴행성 골변화, 압박 골절, 수술/보형물 삽입 등 명확한 임상적 근거
+ * 4. 사유가 충족되는 분절을 제외한 유효 조합(L1-L4, L1-L3, L2-L4, L3-L4, L1-L2 등)을 산출.
+ */
+public class LumbarSpineRuleEngine {
+
+    public LumbarEvaluationResult evaluate(LumbarSpineData spineData, List<LumbarClinicalFlag> clinicalFlags) {
+        LumbarEvaluationResult result = new LumbarEvaluationResult();
+        if (spineData == null) {
+            result.setSpineUsable(false);
+            result.addWarning("요추(AP Spine) 측정 데이터가 존재하지 않습니다.");
+            return result;
+        }
+
+        // Map clinical flags
+        Map<SpineVertebra, LumbarClinicalFlag> flagsMap = new EnumMap<>(SpineVertebra.class);
+        if (clinicalFlags != null) {
+            for (LumbarClinicalFlag flag : clinicalFlags) {
+                if (flag.getVertebra() != null) {
+                    flagsMap.put(flag.getVertebra(), flag);
+                }
+            }
+        }
+
+        // 1. Check presence of individual vertebrae
+        List<SpineVertebra> measured = new ArrayList<>();
+        for (SpineVertebra v : SpineVertebra.allLevels()) {
+            if (spineData.hasVertebra(v)) {
+                measured.add(v);
+            }
+        }
+
+        if (measured.isEmpty()) {
+            result.setSpineUsable(false);
+            result.addWarning("L1-L4 개별 요추 측정치가 없습니다.");
+            return result;
+        }
+
+        // 2. Identify potential discrepancy >= 1.0 between adjacent levels
+        Map<SpineVertebra, String> discrepancyNotes = new EnumMap<>(SpineVertebra.class);
+        for (int i = 0; i < measured.size() - 1; i++) {
+            SpineVertebra curr = measured.get(i);
+            SpineVertebra next = measured.get(i + 1);
+            if (curr.getLevel() + 1 == next.getLevel()) {
+                Double tCurr = spineData.getVertebraScore(curr).getTScore();
+                Double tNext = spineData.getVertebraScore(next).getTScore();
+                if (tCurr != null && tNext != null) {
+                    double diff = Math.abs(tCurr - tNext);
+                    if (diff >= 1.0) {
+                        String note = String.format("인접 분절(%s T:%.1f vs %s T:%.1f) 간 편차 %.1f >= 1.0",
+                                curr.getLabel(), tCurr, next.getLabel(), tNext, diff);
+                        discrepancyNotes.put(curr, note);
+                        discrepancyNotes.put(next, note);
+                        result.addWarning(String.format("[심평원 심사주의] %s", note));
+                    }
+                }
+            }
+        }
+
+        // 3. Determine excluded vertebrae based on clinical flags and discrepancy
+        Set<SpineVertebra> excluded = new HashSet<>();
+        for (SpineVertebra v : measured) {
+            LumbarClinicalFlag flag = flagsMap.get(v);
+            if (flag != null && flag.getReason() != null && flag.getReason().isJustifiesExclusion()) {
+                excluded.add(v);
+                result.getExclusionFlags().put(v, flag);
+            } else if (discrepancyNotes.containsKey(v) && flag != null && flag.isUserSpecified()) {
+                // User confirmed discrepancy-based exclusion
+                excluded.add(v);
+                result.getExclusionFlags().put(v, new LumbarClinicalFlag(v, LumbarExclusionReason.T_SCORE_DISCREPANCY, discrepancyNotes.get(v), true));
+            }
+        }
+
+        Set<SpineVertebra> remaining = new HashSet<>(measured);
+        remaining.removeAll(excluded);
+
+        result.setIncludedVertebrae(remaining);
+        result.setExcludedVertebrae(excluded);
+
+        // 4. Check if spine is usable (Rule: minimum 2 valid vertebrae required; if 3 or more excluded, cannot use spine)
+        if (remaining.size() < 2 || excluded.size() >= 3) {
+            result.setSpineUsable(false);
+            result.addWarning(String.format("[심평원 삭감 기준] 적합 분절이 %d개로 최소 기준(2부위) 미달(배제 분절 %d개). 요추 결과는 진단/급여 기준으로 인정되지 않으며 대퇴골 기준으로 판정해야 합니다.",
+                    remaining.size(), excluded.size()));
+            result.setAuditRationale(String.format("요추 분절 중 3개 이상 배제 또는 2개 미만 유효(%d개 잔여)로 요추 판독 불가 판정.", remaining.size()));
+            return result;
+        }
+
+        result.setSpineUsable(true);
+
+        // 5. Select recommended combination based on remaining vertebrae
+        SpineCombination recommendedCombo = findBestCombination(remaining, spineData);
+        result.setSelectedCombination(recommendedCombo);
+
+        if (recommendedCombo != null) {
+            BoneScore comboScore = spineData.getCombinationScore(recommendedCombo);
+            if (comboScore == null) {
+                // Calculate arithmetic mean if composite score is not directly printed
+                comboScore = calculateCompositeScore(recommendedCombo.getIncludedVertebrae(), spineData);
+            }
+            result.setSelectedScore(comboScore);
+        }
+
+        // 6. Formulate Audit Rationale
+        if (excluded.isEmpty()) {
+            result.setAuditRationale("L1-L4 전체 분절에 유의미한 골편차(>=1.0)나 골절/퇴행성 변화 배제 사유가 없어 표준 L1-L4 평균을 적용함.");
+        } else {
+            StringBuilder sb = new StringBuilder();
+            sb.append("배제 분절: ");
+            for (SpineVertebra ex : excluded) {
+                LumbarClinicalFlag f = result.getExclusionFlags().get(ex);
+                String reasonDesc = (f != null && f.getReason() != null) ? f.getReason().getDescription() : "임상적 사유";
+                String detail = (f != null && f.getDetail() != null) ? " (" + f.getDetail() + ")" : "";
+                sb.append(ex.getLabel()).append("[").append(reasonDesc).append(detail).append("] ");
+            }
+            sb.append("-> 유효 분절 조합(").append(recommendedCombo != null ? recommendedCombo.getLabel() : "선택").append(") 적용.");
+            result.setAuditRationale(sb.toString());
+        }
+
+        return result;
+    }
+
+    /**
+     * Verifies if a user's manual selection of a lumbar combination is clinically justified or cherry-picking.
+     */
+    public boolean validateCustomSelection(SpineCombination customCombo, LumbarEvaluationResult evalResult) {
+        if (customCombo == null || evalResult == null) return false;
+
+        // If user wants full L1-L4 and spine is usable without mandatory flags
+        if (customCombo == SpineCombination.L1_L4 && evalResult.isSpineUsable()) {
+            return true;
+        }
+
+        // Check if any excluded vertebra in customCombo has documented justification
+        Set<SpineVertebra> excludedBySelection = new HashSet<>(SpineVertebra.allLevels());
+        excludedBySelection.removeAll(customCombo.getIncludedVertebrae());
+
+        for (SpineVertebra v : excludedBySelection) {
+            if (!evalResult.getExclusionFlags().containsKey(v)) {
+                // Vertebra excluded without justification!
+                evalResult.setCutRiskAlert(true);
+                evalResult.addWarning(String.format("[심평원 삭감 경고] %s 분절이 배제 사유(편차 >= 1.0, 골절, 퇴행성 등) 없이 임의 배제되었습니다. T-score 낮은 분절만 임의 선택 시 전액 삭감될 수 있습니다.", v.getLabel()));
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private SpineCombination findBestCombination(Set<SpineVertebra> remaining, LumbarSpineData spineData) {
+        if (remaining.containsAll(Set.of(SpineVertebra.L1, SpineVertebra.L2, SpineVertebra.L3, SpineVertebra.L4))) {
+            return SpineCombination.L1_L4;
+        }
+        if (remaining.equals(Set.of(SpineVertebra.L1, SpineVertebra.L2, SpineVertebra.L3))) {
+            return SpineCombination.L1_L3;
+        }
+        if (remaining.equals(Set.of(SpineVertebra.L2, SpineVertebra.L3, SpineVertebra.L4))) {
+            return SpineCombination.L2_L4;
+        }
+        if (remaining.equals(Set.of(SpineVertebra.L1, SpineVertebra.L2))) {
+            return SpineCombination.L1_L2;
+        }
+        if (remaining.equals(Set.of(SpineVertebra.L2, SpineVertebra.L3))) {
+            return SpineCombination.L2_L3;
+        }
+        if (remaining.equals(Set.of(SpineVertebra.L3, SpineVertebra.L4))) {
+            return SpineCombination.L3_L4;
+        }
+
+        // If remaining is 3 non-contiguous e.g. L1, L2, L4 (L3 excluded)
+        if (remaining.contains(SpineVertebra.L1) && remaining.contains(SpineVertebra.L2)) {
+            return SpineCombination.L1_L2;
+        }
+        if (remaining.contains(SpineVertebra.L3) && remaining.contains(SpineVertebra.L4)) {
+            return SpineCombination.L3_L4;
+        }
+
+        return SpineCombination.L1_L4;
+    }
+
+    private BoneScore calculateCompositeScore(Set<SpineVertebra> vertebrae, LumbarSpineData spineData) {
+        double totalBmd = 0.0;
+        double totalT = 0.0;
+        double totalZ = 0.0;
+        int count = 0;
+
+        for (SpineVertebra v : vertebrae) {
+            BoneScore score = spineData.getVertebraScore(v);
+            if (score != null && score.getTScore() != null) {
+                totalT += score.getTScore();
+                if (score.getBmd() != null) totalBmd += score.getBmd();
+                if (score.getZScore() != null) totalZ += score.getZScore();
+                count++;
+            }
+        }
+
+        if (count == 0) return null;
+        double avgBmd = Math.round((totalBmd / count) * 1000.0) / 1000.0;
+        double avgT = Math.round((totalT / count) * 10.0) / 10.0;
+        double avgZ = Math.round((totalZ / count) * 10.0) / 10.0;
+
+        return BoneScore.of("Calculated Composite", avgBmd, avgT, avgZ);
+    }
+}
