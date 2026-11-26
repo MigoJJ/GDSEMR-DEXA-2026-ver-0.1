@@ -58,6 +58,7 @@ class SqliteDxaStorageServiceTest {
         // Prepare yay.pdf scan data
         DxaScanData scan = new DxaScanData();
         PatientInfo patient = new PatientInfo("000000-0000000", "환자A", LocalDate.of(1967, 1, 1), 59.8, "Female", 158.0, 41.0, "Asian");
+        patient.setPostmenopausal(true);
         DxaExamInfo exam = new DxaExamInfo(LocalDate.of(2026, 11, 16), "Lunar DPX", "GE Healthcare", "지디스내과");
         scan.setPatient(patient);
         scan.setExam(exam);

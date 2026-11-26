@@ -19,6 +19,8 @@ public class OverallDxaDiagnosis {
     private List<String> clinicalSummaryPoints = new ArrayList<>();
     private List<String> auditCheckpoints = new ArrayList<>();
     private String draftReportText;
+    private com.gdsemr.dexa.core.rules.ScoreBasisRules.Decision scoreBasis;
+    private Double worstZScore;
 
     public OverallDxaDiagnosis() {
     }
@@ -123,5 +125,21 @@ public class OverallDxaDiagnosis {
 
     public void setDraftReportText(String draftReportText) {
         this.draftReportText = draftReportText;
+    }
+
+    public Double getWorstZScore() {
+        return worstZScore;
+    }
+
+    public void setWorstZScore(Double worstZScore) {
+        this.worstZScore = worstZScore;
+    }
+
+    public com.gdsemr.dexa.core.rules.ScoreBasisRules.Decision getScoreBasis() {
+        return scoreBasis;
+    }
+
+    public void setScoreBasis(com.gdsemr.dexa.core.rules.ScoreBasisRules.Decision scoreBasis) {
+        this.scoreBasis = scoreBasis;
     }
 }

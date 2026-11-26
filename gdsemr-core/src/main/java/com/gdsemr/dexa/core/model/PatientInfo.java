@@ -16,6 +16,12 @@ public class PatientInfo {
     private Double weightKg;
     private String ethnic;
     private String referringPhysician;
+    private Boolean postmenopausal;
+    private boolean fractureHistory;
+    private boolean kidneyStone;
+    private boolean tahOperation;
+    private boolean onHrt;
+    private boolean bilateralOophorectomy;
 
     public PatientInfo() {
     }
@@ -130,5 +136,53 @@ public class PatientInfo {
                 ", weightKg=" + weightKg +
                 ", ethnic='" + ethnic + '\'' +
                 '}';
+    }
+
+    public Boolean getPostmenopausal() {
+        return postmenopausal;
+    }
+
+    public void setPostmenopausal(Boolean postmenopausal) {
+        this.postmenopausal = postmenopausal;
+    }
+
+    public boolean isFractureHistory() {
+        return fractureHistory;
+    }
+
+    public void setFractureHistory(boolean fractureHistory) {
+        this.fractureHistory = fractureHistory;
+    }
+
+    public boolean isKidneyStone() {
+        return kidneyStone;
+    }
+
+    public void setKidneyStone(boolean kidneyStone) {
+        this.kidneyStone = kidneyStone;
+    }
+
+    public boolean isTahOperation() {
+        return tahOperation;
+    }
+
+    public void setTahOperation(boolean tahOperation) {
+        this.tahOperation = tahOperation;
+    }
+
+    public boolean isOnHrt() {
+        return onHrt;
+    }
+
+    public void setOnHrt(boolean onHrt) {
+        this.onHrt = onHrt;
+    }
+
+    public boolean isBilateralOophorectomy() {
+        return bilateralOophorectomy;
+    }
+
+    public void setBilateralOophorectomy(boolean bilateralOophorectomy) {
+        this.bilateralOophorectomy = bilateralOophorectomy;
     }
 }

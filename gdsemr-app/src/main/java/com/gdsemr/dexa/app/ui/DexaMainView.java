@@ -48,6 +48,13 @@ public class DexaMainView extends BorderPane {
 
     // Denosumab UI
     private DatePicker lastDenosumabDatePicker;
+    private CheckBox menopauseBox;
+    private CheckBox fractureBox;
+    private CheckBox kidneyStoneBox;
+    private CheckBox tahBox;
+    private CheckBox hrtBox;
+    private CheckBox oophorectomyBox;
+    private boolean showWarningOnNextInterpret;
     private Label denosumabStatusLabel;
     private Label dxaFollowUpStatusLabel;
 
@@ -138,6 +145,7 @@ public class DexaMainView extends BorderPane {
         leftPanel.setPadding(new Insets(10));
 
         leftPanel.getChildren().addAll(
+                createPatientHistorySection(),
                 createSpineSection(),
                 createFemurSection(),
                 createDenosumabSection()
@@ -235,6 +243,50 @@ public class DexaMainView extends BorderPane {
 
         box.getChildren().addAll(title, femurRowsBox, note, femurResultSummaryLabel);
         return box;
+    }
+
+    private Node createPatientHistorySection() {
+        VBox box = new VBox(6);
+        box.setStyle("-fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-padding: 10; -fx-background-color: white;");
+
+        Label title = new Label("0. 환자 임상 정보");
+        title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #2b6cb0;");
+
+        menopauseBox = new CheckBox("폐경 여부 (체크: 폐경 있음 / 해제: 없음 / 불확정: 미입력)");
+        menopauseBox.setAllowIndeterminate(true);
+        menopauseBox.setIndeterminate(true);
+        fractureBox = new CheckBox("골절 여부");
+        kidneyStoneBox = new CheckBox("신장결석");
+        tahBox = new CheckBox("TAH 수술 (자궁적출술)");
+        hrtBox = new CheckBox("HRT 복용 중 (호르몬 치료)");
+        oophorectomyBox = new CheckBox("양측 난소 적출");
+
+        for (CheckBox cb : List.of(menopauseBox, fractureBox, kidneyStoneBox, tahBox, hrtBox, oophorectomyBox)) {
+            cb.setOnAction(e -> triggerLiveReInterpretation());
+        }
+
+        VBox rows = new VBox(4, menopauseBox, fractureBox, kidneyStoneBox, tahBox, hrtBox, oophorectomyBox);
+        box.getChildren().addAll(title, rows);
+        return box;
+    }
+
+    private void applyClinicalHistory(PatientInfo patient) {
+        patient.setPostmenopausal(menopauseBox.isIndeterminate() ? null : menopauseBox.isSelected());
+        patient.setFractureHistory(fractureBox.isSelected());
+        patient.setKidneyStone(kidneyStoneBox.isSelected());
+        patient.setTahOperation(tahBox.isSelected());
+        patient.setOnHrt(hrtBox.isSelected());
+        patient.setBilateralOophorectomy(oophorectomyBox.isSelected());
+    }
+
+    private void resetClinicalHistoryInputs() {
+        menopauseBox.setSelected(false);
+        menopauseBox.setIndeterminate(true);
+        fractureBox.setSelected(false);
+        kidneyStoneBox.setSelected(false);
+        tahBox.setSelected(false);
+        hrtBox.setSelected(false);
+        oophorectomyBox.setSelected(false);
     }
 
     private Node createDenosumabSection() {
@@ -363,6 +415,8 @@ public class DexaMainView extends BorderPane {
         try {
             statusLabel.setText("DICOM 파싱 중: " + file.getName() + "...");
             this.currentScanData = emrService.loadAndParsePdf(file);
+            resetClinicalHistoryInputs();
+            showWarningOnNextInterpret = true;
             updateViewWithScanData();
             triggerLiveReInterpretation();
             statusLabel.setText("검사지 파싱 성공: " + file.getName());
@@ -453,6 +507,8 @@ public class DexaMainView extends BorderPane {
     private void triggerLiveReInterpretation() {
         if (currentScanData == null) return;
 
+        applyClinicalHistory(currentScanData.getPatient());
+
         List<LumbarClinicalFlag> flags = new ArrayList<>();
         for (SpineVertebra v : SpineVertebra.allLevels()) {
             CheckBox cb = spineExcludeBoxes.get(v);
@@ -475,6 +531,10 @@ public class DexaMainView extends BorderPane {
         try {
             this.currentDiagnosis = emrService.interpret(currentScanData, flags, lastRecord, LocalDate.now());
             updateViewWithDiagnosis();
+            if (showWarningOnNextInterpret) {
+                showWarningOnNextInterpret = false;
+                showScoreBasisWarning();
+            }
         } catch (Exception e) {
             statusLabel.setText("판독 오류: " + e.getMessage());
         }
@@ -545,12 +605,27 @@ public class DexaMainView extends BorderPane {
 
         // 4. Badges & Top Summary
         worstRegionLabel.setText("최저 부위: " + currentDiagnosis.getWorstRegion());
-        worstTScoreLabel.setText(String.format("최저 T-score: %.1f (BMD %.3f)",
-                currentDiagnosis.getWorstTScore() != null ? currentDiagnosis.getWorstTScore() : 0.0,
-                currentDiagnosis.getWorstBmd() != null ? currentDiagnosis.getWorstBmd() : 0.0));
+        com.gdsemr.dexa.core.rules.ScoreBasisRules.Basis basisKind = currentDiagnosis.getScoreBasis() != null
+                ? currentDiagnosis.getScoreBasis().basis() : null;
+        if (basisKind == com.gdsemr.dexa.core.rules.ScoreBasisRules.Basis.Z_SCORE_AGE_RANGE) {
+            worstTScoreLabel.setText(String.format("판정 기준: Z-score (연령 기대 범위) - 최저 Z-score: %s",
+                    currentDiagnosis.getWorstZScore() != null ? String.format("%.1f", currentDiagnosis.getWorstZScore()) : "-"));
+        } else if (basisKind == com.gdsemr.dexa.core.rules.ScoreBasisRules.Basis.REVIEW_REQUIRED) {
+            worstTScoreLabel.setText("판정 보류: " + currentDiagnosis.getScoreBasis().reason()
+                    + " (참고 T-score " + (currentDiagnosis.getWorstTScore() != null ? String.format("%.1f", currentDiagnosis.getWorstTScore()) : "-") + ", 판정에 사용하지 않음)");
+        } else {
+            worstTScoreLabel.setText(String.format("판정 기준: T-score (WHO) - 최저 T-score: %.1f (BMD %.3f)",
+                    currentDiagnosis.getWorstTScore() != null ? currentDiagnosis.getWorstTScore() : 0.0,
+                    currentDiagnosis.getWorstBmd() != null ? currentDiagnosis.getWorstBmd() : 0.0));
+        }
 
         WhoClassification who = currentDiagnosis.getWhoClassification();
-        if (who == WhoClassification.OSTEOPOROSIS) {
+        if (who == null) {
+            whoDiagnosisBadge.setText(currentDiagnosis.getScoreBasis() != null && currentDiagnosis.getScoreBasis().basis()
+                    == com.gdsemr.dexa.core.rules.ScoreBasisRules.Basis.Z_SCORE_AGE_RANGE
+                    ? "WHO 분류 미적용 (Z-score 기준)" : "WHO 진단: 미산정 (의사 확인 필요)");
+            whoDiagnosisBadge.setStyle("-fx-background-color: #e2e8f0; -fx-text-fill: #2d3748; -fx-padding: 6 12; -fx-font-weight: bold; -fx-background-radius: 12;");
+        } else if (who == WhoClassification.OSTEOPOROSIS) {
             whoDiagnosisBadge.setText("WHO 진단: 골다공증 (Osteoporosis)");
             whoDiagnosisBadge.setStyle("-fx-background-color: #feb2b2; -fx-text-fill: #9b2c2c; -fx-padding: 6 12; -fx-font-weight: bold; -fx-background-radius: 12;");
         } else if (who == WhoClassification.OSTEOPENIA) {
@@ -623,6 +698,24 @@ public class DexaMainView extends BorderPane {
         } catch (Exception e) {
             showAlert("오류", "데노수맙 이력 저장 실패: " + e.getMessage());
         }
+    }
+
+    private void showScoreBasisWarning() {
+        if (currentDiagnosis == null || currentDiagnosis.getScoreBasis() == null) return;
+        com.gdsemr.dexa.core.rules.ScoreBasisRules.Decision basis = currentDiagnosis.getScoreBasis();
+        if (basis.basis() == com.gdsemr.dexa.core.rules.ScoreBasisRules.Basis.WHO_T_SCORE) return;
+
+        String title = basis.requiresReview() ? "의사 확인 필요" : "판정 기준 안내 (Z-score)";
+        String body = basis.requiresReview()
+                ? "판정 기준을 자동으로 정할 수 없어 WHO 진단을 보류했습니다.\n사유: " + basis.reason()
+                  + "\n\n폐경 여부 등 필요한 정보를 확인한 뒤 판정하십시오."
+                : "이 환자는 T-score가 아닌 Z-score(연령 기대 범위) 기준으로 판정합니다.\n사유: " + basis.reason()
+                  + "\n\nWHO 골다공증 분류를 적용하지 않습니다.";
+        Alert alert = new Alert(Alert.AlertType.WARNING);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        alert.setContentText(body);
+        alert.showAndWait();
     }
 
     private void showAlert(String title, String message) {

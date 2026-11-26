@@ -20,6 +20,7 @@ class DxaInterpretationEngineTest {
         // 1. Patient & Exam Info
         PatientInfo patient = new PatientInfo("000000-0000000", "환자A", LocalDate.of(1967, 1, 1), 59.8, "Female", 158.0, 41.0, "Asian");
         DxaExamInfo exam = new DxaExamInfo(LocalDate.of(2026, 11, 16), "Lunar DPX", "GE Healthcare", "지디스내과");
+        patient.setPostmenopausal(true);  // SCORE-SEL-01: T-score basis requires menopausal status
         scanData.setPatient(patient);
         scanData.setExam(exam);
 

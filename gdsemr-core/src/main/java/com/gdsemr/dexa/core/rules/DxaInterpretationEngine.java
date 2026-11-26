@@ -15,6 +15,7 @@ public class DxaInterpretationEngine {
     private final FemurRuleEngine femurRuleEngine;
     private final WhoRuleEngine whoRuleEngine;
     private final DenosumabRuleEngine denosumabRuleEngine;
+    private final ScoreBasisRules scoreBasisRules = new ScoreBasisRules();
 
     public DxaInterpretationEngine() {
         this.lumbarRuleEngine = new LumbarSpineRuleEngine();
@@ -31,6 +32,44 @@ public class DxaInterpretationEngine {
         this.femurRuleEngine = femurRuleEngine;
         this.whoRuleEngine = whoRuleEngine;
         this.denosumabRuleEngine = denosumabRuleEngine;
+    }
+
+    static String scoreBasisLabel(OverallDxaDiagnosis diag) {
+        if (diag.getScoreBasis() == null) return "미정";
+        return switch (diag.getScoreBasis().basis()) {
+            case WHO_T_SCORE -> "T-score (WHO 분류 적용)";
+            case Z_SCORE_AGE_RANGE -> "Z-score (연령 기대 범위, WHO 분류 미적용)";
+            case REVIEW_REQUIRED -> "판정 보류 (" + diag.getScoreBasis().reason() + ")";
+        };
+    }
+
+    private void addPatientHistorySummary(OverallDxaDiagnosis diagnosis, PatientInfo patient) {
+        if (patient == null) return;
+        if (patient.isFractureHistory()) diagnosis.addClinicalSummaryPoint("[임상 정보] 골절 여부: 있음 (입력값)");
+        if (patient.isKidneyStone()) diagnosis.addClinicalSummaryPoint("[임상 정보] 신장결석: 있음 (입력값)");
+        if (patient.isTahOperation()) diagnosis.addClinicalSummaryPoint("[임상 정보] 자궁적출술(TAH) 시행 (입력값)");
+        if (patient.isOnHrt()) diagnosis.addClinicalSummaryPoint("[임상 정보] 호르몬 치료(HRT) 복용 중 (입력값)");
+        if (patient.isBilateralOophorectomy()) diagnosis.addClinicalSummaryPoint("[임상 정보] 양측 난소 적출 (입력값)");
+    }
+
+    private void addZScoreSummary(OverallDxaDiagnosis diagnosis, LumbarEvaluationResult lumbar, FemurEvaluationResult femur) {
+        Double zMin = null;
+        if (lumbar.isSpineUsable() && lumbar.getSelectedScore() != null && lumbar.getSelectedScore().getZScore() != null) {
+            zMin = lumbar.getSelectedScore().getZScore();
+        }
+        if (femur.getSelectedScore() != null && femur.getSelectedScore().getZScore() != null) {
+            zMin = zMin == null ? femur.getSelectedScore().getZScore() : Math.min(zMin, femur.getSelectedScore().getZScore());
+        }
+        if (zMin == null) {
+            diagnosis.addAuditCheckpoint("Z-score 판정 대상이나 사용할 Z-score가 없음");
+            return;
+        }
+        diagnosis.setWorstZScore(zMin);
+        if (zMin <= -2.0) {
+            diagnosis.addClinicalSummaryPoint(String.format("Z-score %.1f: 연령 기대치 이하 (below the expected range for age). 골다공증 진단이 아니며, 2차성 원인 검토를 권고함.", zMin));
+        } else {
+            diagnosis.addClinicalSummaryPoint(String.format("Z-score %.1f: 연령 기대 범위 이내.", zMin));
+        }
     }
 
     public OverallDxaDiagnosis interpret(DxaScanData scanData,
@@ -89,13 +128,21 @@ public class DxaInterpretationEngine {
         diagnosis.setWorstBmd(worstBmd);
         diagnosis.setWorstRegion(worstRegion);
 
-        // 4. WHO Classification & HIRA Reimbursement Eligibility
-        if (worstT != null) {
+        // 4. Score basis (SCORE-SEL-01), then WHO Classification & HIRA Reimbursement Eligibility
+        ScoreBasisRules.Decision basis = scoreBasisRules.evaluate(scanData.getPatient());
+        diagnosis.setScoreBasis(basis);
+        if (basis.basis() == ScoreBasisRules.Basis.WHO_T_SCORE && worstT != null) {
             WhoClassification classification = whoRuleEngine.classify(worstT);
             diagnosis.setWhoClassification(classification);
             boolean isEligible = worstT <= -2.5; // 다334가 및 골다공증 치료제 급여 기준 (T-score <= -2.5)
             diagnosis.setHiraReimbursementEligible(isEligible);
+        } else if (basis.basis() == ScoreBasisRules.Basis.Z_SCORE_AGE_RANGE) {
+            addZScoreSummary(diagnosis, lumbarResult, femurResult);
+        } else {
+            diagnosis.addAuditCheckpoint("판정 보류: " + basis.reason());
         }
+
+        addPatientHistorySummary(diagnosis, scanData.getPatient());
 
         // 5. Denosumab & Follow-up Timeline Evaluation
         DenosumabEvaluationResult denosumabResult = denosumabRuleEngine.evaluate(
@@ -117,6 +164,7 @@ public class DxaInterpretationEngine {
         PatientInfo p = scanData.getPatient();
         DxaExamInfo e = scanData.getExam();
         LumbarEvaluationResult l = diag.getLumbarEvaluation();
+        sb.append("판정 기준: ").append(scoreBasisLabel(diag)).append("\n");
         FemurEvaluationResult f = diag.getFemurEvaluation();
         DenosumabEvaluationResult d = diag.getDenosumabEvaluation();
 
@@ -193,14 +241,37 @@ public class DxaInterpretationEngine {
 
         sb.append("--------------------------------------------------------------------\n");
         sb.append("[3. 종합 진단 및 급여 적정성 판정]\n");
-        sb.append(String.format("▶ 최저 골밀도 부위: %s (T-score: %.1f, BMD: %.3f g/cm²)\n",
-                diag.getWorstRegion(),
-                diag.getWorstTScore() != null ? diag.getWorstTScore() : 0.0,
-                diag.getWorstBmd() != null ? diag.getWorstBmd() : 0.0));
-        sb.append(String.format("▶ WHO 진단 분류  : %s\n",
-                diag.getWhoClassification() != null ? diag.getWhoClassification().getKoreanLabel() : "-"));
-        sb.append(String.format("▶ 급여 인정 여부 : %s\n",
-                diag.isHiraReimbursementEligible() ? "보험 급여 인정 (T-score ≤ -2.5)" : "선별/비급여 대상 (T-score > -2.5)"));
+        ScoreBasisRules.Basis basis = diag.getScoreBasis() != null ? diag.getScoreBasis().basis() : null;
+        if (basis == ScoreBasisRules.Basis.Z_SCORE_AGE_RANGE) {
+            Double z = diag.getWorstZScore();
+            sb.append("▶ 판정 기준: Z-score (연령 기대 범위)\n");
+            sb.append(String.format("▶ 최저 Z-score: %s (부위: %s, 참고 T-score %s)\n",
+                    z != null ? String.format("%.1f", z) : "-", diag.getWorstRegion(),
+                    diag.getWorstTScore() != null ? String.format("%.1f", diag.getWorstTScore()) : "-"));
+            if (z != null && z <= -2.0) {
+                sb.append("▶ 연령 판정: 연령 기대치 이하 (below the expected range for age). 골다공증 진단이 아니며, 2차성 원인 검토를 권고함.\n");
+            } else if (z != null) {
+                sb.append("▶ 연령 판정: 연령 기대 범위 이내.\n");
+            }
+            sb.append("▶ WHO 진단 분류  : 미적용 (Z-score 기준)\n");
+            sb.append("▶ 급여 인정 여부 : 해당 없음 (Z-score 기준 판정, 의사 확인 필요)\n");
+        } else if (basis == ScoreBasisRules.Basis.REVIEW_REQUIRED) {
+            sb.append("▶ 판정 기준: 보류 (").append(diag.getScoreBasis().reason()).append(")\n");
+            sb.append(String.format("▶ 참고 T-score: %s (판정에 사용하지 않음)\n",
+                    diag.getWorstTScore() != null ? String.format("%.1f", diag.getWorstTScore()) : "-"));
+            sb.append("▶ WHO 진단 분류  : 미산정 (의사 확인 필요)\n");
+            sb.append("▶ 급여 인정 여부 : 판정 보류 (의사 확인 필요)\n");
+        } else {
+            sb.append("▶ 판정 기준: T-score (WHO)\n");
+            sb.append(String.format("▶ 최저 골밀도 부위: %s (T-score: %.1f, BMD: %.3f g/cm²)\n",
+                    diag.getWorstRegion(),
+                    diag.getWorstTScore() != null ? diag.getWorstTScore() : 0.0,
+                    diag.getWorstBmd() != null ? diag.getWorstBmd() : 0.0));
+            sb.append(String.format("▶ WHO 진단 분류  : %s\n",
+                    diag.getWhoClassification() != null ? diag.getWhoClassification().getKoreanLabel() : "-"));
+            sb.append(String.format("▶ 급여 인정 여부 : %s\n",
+                    diag.isHiraReimbursementEligible() ? "보험 급여 인정 (T-score ≤ -2.5)" : "선별/비급여 대상 (T-score > -2.5)"));
+        }
 
         if (d != null && d.getTimelineSummary() != null && !d.getTimelineSummary().isEmpty()) {
             sb.append("--------------------------------------------------------------------\n");

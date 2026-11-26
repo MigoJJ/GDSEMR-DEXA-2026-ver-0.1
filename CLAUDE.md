@@ -112,9 +112,9 @@ GDSEMR-DEXA-2026 (root)
 - **Module configs**: `gdsemr-*/build.gradle.kts`
 - **Database file**: `gdsemr-app/gdsemr_dexa.db`
 - **Test data**: set `GDSEMR_SAMPLE_DIR` to a folder with local DICOM samples (untracked; contains identifiable patient data, never commit). Tests tagged `local-samples` are skipped when it is unset
-- **Documentation**: `GEMINI.md` (Korean), `CLAUDE.md` (this file)
+- **Documentation**: `CLAUDE.md` (this file), `docs/RULES.md` (rule register), `docs/archive/` (OCR-era records)
 
-## Development Phases (from GEMINI.md)
+## Development Phases
 
 1. **Phase 1** (DICOM parsing & table reading)
    - DICOM header extraction (done)
