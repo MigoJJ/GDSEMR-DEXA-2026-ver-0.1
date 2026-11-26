@@ -138,9 +138,8 @@ GDSEMR-DEXA-2026 (root)
 ## Special Considerations
 
 ### JavaFX GUI
-- Requires `/usr/share/openjfx/lib` on Linux (pre-installed or Maven fallback)
+- JavaFX dependencies and platform-specific modules are configured by the OpenJFX Gradle plugin.
 - Main class: `com.gdsemr.dexa.app.DexaLauncher`
-- Module args: `--module-path /usr/share/openjfx/lib --add-modules javafx.controls,javafx.fxml`
 
 ### Dependencies
 - **Data**: Jackson 2.18.2 + JSR310 (JSON & LocalDateTime)

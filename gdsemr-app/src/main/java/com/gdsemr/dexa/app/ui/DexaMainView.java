@@ -2,6 +2,7 @@ package com.gdsemr.dexa.app.ui;
 
 import com.gdsemr.dexa.app.service.EmrIntegrationService;
 import com.gdsemr.dexa.core.model.*;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -13,8 +14,26 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.ByteArrayInputStream;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
 
 /**
  * Main JavaFX View for GDSEMR-DEXA-2026.
@@ -70,6 +89,7 @@ public class DexaMainView extends BorderPane {
         this.emrService = emrService;
 
         setPadding(new Insets(10));
+        getStyleClass().add("app-shell");
         setTop(createTopHeader());
         setCenter(createMainContent());
         setBottom(createBottomStatusBar());
@@ -77,24 +97,24 @@ public class DexaMainView extends BorderPane {
         // Preload default DICOM sample if available
         File defaultFile = sampleFile("dicom003_001.dcm");
         if (defaultFile != null && defaultFile.exists()) {
-            loadFile(defaultFile);
+            Platform.runLater(() -> loadFile(defaultFile));
         }
     }
 
     private Node createTopHeader() {
         VBox headerBox = new VBox(8);
         headerBox.setPadding(new Insets(5, 5, 12, 5));
-        headerBox.setStyle("-fx-border-color: #dcdcdc; -fx-border-width: 0 0 1 0;");
+        headerBox.getStyleClass().add("app-header");
 
         // Action Toolbar
         HBox toolBar = new HBox(10);
         toolBar.setAlignment(Pos.CENTER_LEFT);
 
         Label title = new Label("GDSEMR-DEXA-2026");
-        title.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #1a365d;");
+        title.getStyleClass().add("app-title");
 
         Label subtitle = new Label("DEXA 판독 및 급여 적정성 검증");
-        subtitle.setStyle("-fx-font-size: 13px; -fx-text-fill: #718096;");
+        subtitle.getStyleClass().add("app-subtitle");
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -109,18 +129,18 @@ public class DexaMainView extends BorderPane {
         });
 
         Button copyReportBtn = new Button("📋 소견서 클립보드 복사");
-        copyReportBtn.setStyle("-fx-background-color: #3182ce; -fx-text-fill: white; -fx-font-weight: bold;");
+        copyReportBtn.getStyleClass().add("primary-action");
         copyReportBtn.setOnAction(e -> copyReportToClipboard());
 
         Button saveEmrBtn = new Button("💾 EMR 저장");
-        saveEmrBtn.setStyle("-fx-background-color: #38a169; -fx-text-fill: white; -fx-font-weight: bold;");
+        saveEmrBtn.getStyleClass().add("save-action");
         saveEmrBtn.setOnAction(e -> handleSaveToEmr());
 
         toolBar.getChildren().addAll(title, subtitle, spacer, openPdfBtn, reloadYayBtn, copyReportBtn, saveEmrBtn);
 
         // Patient / Exam Banner
         HBox banner = new HBox(20);
-        banner.setStyle("-fx-background-color: #edf2f7; -fx-padding: 8; -fx-background-radius: 6;");
+        banner.getStyleClass().add("patient-banner");
         banner.setAlignment(Pos.CENTER_LEFT);
 
         patientNameLabel = new Label("환자명: -");
@@ -143,6 +163,7 @@ public class DexaMainView extends BorderPane {
         // Left: Measurements, Exclusion controls, and Denosumab tracker
         VBox leftPanel = new VBox(12);
         leftPanel.setPadding(new Insets(10));
+        leftPanel.getStyleClass().add("content-panel");
 
         leftPanel.getChildren().addAll(
                 createPatientHistorySection(),
@@ -157,6 +178,7 @@ public class DexaMainView extends BorderPane {
         // Right: Diagnosis, WHO classification, and EMR draft report
         VBox rightPanel = new VBox(12);
         rightPanel.setPadding(new Insets(10));
+        rightPanel.getStyleClass().add("content-panel");
         rightPanel.getChildren().addAll(
                 createDiagnosisSummarySection(),
                 createReportDraftSection()
@@ -168,12 +190,12 @@ public class DexaMainView extends BorderPane {
 
     private Node createSpineSection() {
         VBox box = new VBox(6);
-        box.setStyle("-fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-padding: 10; -fx-background-color: white;");
+        box.getStyleClass().add("section-card");
 
         HBox titleBox = new HBox(8);
         titleBox.setAlignment(Pos.CENTER_LEFT);
         Label title = new Label("1. 요추 (AP Spine L1-L4) 측정치 및 분절 배제 관리");
-        title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #2b6cb0;");
+        title.getStyleClass().add("section-title");
         titleBox.getChildren().add(title);
 
         spineRowsBox = new VBox(6);
@@ -229,10 +251,10 @@ public class DexaMainView extends BorderPane {
 
     private Node createFemurSection() {
         VBox box = new VBox(6);
-        box.setStyle("-fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-padding: 10; -fx-background-color: white;");
+        box.getStyleClass().add("section-card");
 
         Label title = new Label("2. 대퇴골 (Femur) 측정치 및 진단 기준");
-        title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #2b6cb0;");
+        title.getStyleClass().add("section-title");
 
         femurRowsBox = new VBox(4);
         Label note = new Label("※ 심평원 기준: Total 및 Neck 중 최저치 인정 (Wards/Troch 단독 측정 불가)");
@@ -247,10 +269,10 @@ public class DexaMainView extends BorderPane {
 
     private Node createPatientHistorySection() {
         VBox box = new VBox(6);
-        box.setStyle("-fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-padding: 10; -fx-background-color: white;");
+        box.getStyleClass().add("section-card");
 
         Label title = new Label("0. 환자 임상 정보");
-        title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #2b6cb0;");
+        title.getStyleClass().add("section-title");
 
         menopauseBox = new CheckBox("폐경 여부 (체크: 폐경 있음 / 해제: 없음 / 불확정: 미입력)");
         menopauseBox.setAllowIndeterminate(true);
@@ -291,10 +313,10 @@ public class DexaMainView extends BorderPane {
 
     private Node createDenosumabSection() {
         VBox box = new VBox(6);
-        box.setStyle("-fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-padding: 10; -fx-background-color: white;");
+        box.getStyleClass().add("section-card");
 
         Label title = new Label("3. 데노수맙(프롤리아) 투여 및 추적검사 주기 관리");
-        title.setStyle("-fx-font-weight: bold; -fx-font-size: 14px; -fx-text-fill: #2b6cb0;");
+        title.getStyleClass().add("section-title");
 
         HBox inputRow = new HBox(10);
         inputRow.setAlignment(Pos.CENTER_LEFT);
@@ -306,7 +328,10 @@ public class DexaMainView extends BorderPane {
         Button addDoseBtn = new Button("투여 이력 등록");
         addDoseBtn.setOnAction(e -> handleAddDenosumabDose());
 
-        inputRow.getChildren().addAll(dateLabel, lastDenosumabDatePicker, addDoseBtn);
+        Button proliaButton = new Button("프롤리아");
+        proliaButton.setOnAction(e -> openProliaInLibreOffice());
+
+        inputRow.getChildren().addAll(dateLabel, lastDenosumabDatePicker, addDoseBtn, proliaButton);
 
         denosumabStatusLabel = new Label("투여 주기: 미등록");
         denosumabStatusLabel.setWrapText(true);
@@ -320,10 +345,10 @@ public class DexaMainView extends BorderPane {
 
     private Node createDiagnosisSummarySection() {
         VBox box = new VBox(8);
-        box.setStyle("-fx-border-color: #e2e8f0; -fx-border-radius: 6; -fx-padding: 10; -fx-background-color: white;");
+        box.getStyleClass().add("section-card");
 
         Label title = new Label("종합 진단 및 급여 적정성 판정");
-        title.setStyle("-fx-font-weight: bold; -fx-font-size: 15px; -fx-text-fill: #1a202c;");
+        title.getStyleClass().add("section-title");
 
         HBox badges = new HBox(10);
         badges.setAlignment(Pos.CENTER_LEFT);
@@ -377,14 +402,215 @@ public class DexaMainView extends BorderPane {
     private Node createBottomStatusBar() {
         HBox statusBar = new HBox(15);
         statusBar.setPadding(new Insets(5));
-        statusBar.setStyle("-fx-border-color: #e2e8f0; -fx-border-width: 1 0 0 0;");
+        statusBar.getStyleClass().add("status-bar");
         statusBar.setAlignment(Pos.CENTER_LEFT);
 
         statusLabel = new Label("시스템 준비 완료.");
         statusLabel.setStyle("-fx-text-fill: #4a5568; -fx-font-size: 12px;");
 
-        statusBar.getChildren().add(statusLabel);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button referenceButton = new Button("진단 기준 문서 열기");
+        referenceButton.setOnAction(e -> handleOpenReference(
+                "/reference/diagnostic-reference.docx", "진단 기준 참고서",
+                "프로젝트 진단 기준 · 의사 검토 필요", "diagnostic-reference.docx"));
+
+        Button followUpButton = new Button("Follow-up 추적 일정");
+        followUpButton.setOnAction(e -> handleOpenFollowUp());
+
+        Button quitButton = new Button("종료");
+        quitButton.setOnAction(e -> stage.fireEvent(
+                new javafx.stage.WindowEvent(stage, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST)));
+
+        statusBar.getChildren().addAll(statusLabel, spacer, referenceButton, followUpButton, quitButton);
         return statusBar;
+    }
+
+    private void openProliaInLibreOffice() {
+        try (InputStream input = DexaMainView.class.getResourceAsStream("/reference/prolia.docx")) {
+            if (input == null) throw new IOException("프롤리아 문서를 찾을 수 없습니다.");
+            java.nio.file.Path copy = Files.createTempFile("gdsemr-prolia-", ".docx");
+            copy.toFile().deleteOnExit();
+            Files.copy(input, copy, StandardCopyOption.REPLACE_EXISTING);
+            new ProcessBuilder("libreoffice", "--view", copy.toAbsolutePath().toString()).start();
+            statusLabel.setText("LibreOffice에서 프롤리아 참고 문서를 열고 있습니다.");
+        } catch (IOException | SecurityException e) {
+            showAlert("프롤리아 문서 열기 실패", "LibreOffice를 실행할 수 없습니다. 설치 및 실행 환경을 확인하세요.\n" + e.getMessage());
+        }
+    }
+
+    private void handleOpenFollowUp() {
+        try (InputStream input = DexaMainView.class.getResourceAsStream("/reference/follow-up.txt")) {
+            if (input == null) throw new IOException("추적 일정 문서를 찾을 수 없습니다.");
+            TextArea viewer = new TextArea(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+            viewer.setEditable(false);
+            viewer.setWrapText(true);
+            viewer.setPrefSize(760, 600);
+
+            Dialog<Void> dialog = new Dialog<>();
+            dialog.initOwner(stage);
+            dialog.setTitle("Follow-up 추적 일정");
+            dialog.setHeaderText("권장 추적 스케줄 · 환자별 의사 확인 필요");
+            dialog.getDialogPane().setContent(viewer);
+            dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+            dialog.showAndWait();
+        } catch (IOException e) {
+            showAlert("문서 열기 실패", "추적 일정 문서를 읽을 수 없습니다.\n" + e.getMessage());
+        }
+    }
+
+    private void handleOpenReference(String resource, String title, String header, String fileName) {
+        try (InputStream input = DexaMainView.class.getResourceAsStream(resource)) {
+            if (input == null) throw new IOException("참고 문서를 찾을 수 없습니다.");
+            byte[] document = input.readAllBytes();
+            ScrollPane viewer = createDocumentViewer(document);
+            viewer.setPrefSize(1000, 650);
+
+            Dialog<ButtonType> dialog = new Dialog<>();
+            dialog.initOwner(stage);
+            dialog.setTitle(title);
+            dialog.setHeaderText(header);
+            dialog.getDialogPane().setContent(viewer);
+            ButtonType save = new ButtonType("DOCX 저장", ButtonBar.ButtonData.OTHER);
+            dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CLOSE);
+            dialog.getDialogPane().lookupButton(save).addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
+                event.consume();
+                FileChooser chooser = new FileChooser();
+                chooser.setTitle(title + " 저장");
+                chooser.setInitialFileName(fileName);
+                chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Word 문서 (*.docx)", "*.docx"));
+                File selected = chooser.showSaveDialog(dialog.getDialogPane().getScene().getWindow());
+                if (selected != null) {
+                    try (InputStream copy = new ByteArrayInputStream(document)) {
+                        Files.copy(copy, selected.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                        statusLabel.setText("참고 문서를 저장했습니다: " + selected.getName());
+                    } catch (IOException | SecurityException e) {
+                        showAlert("문서 저장 실패", "문서를 저장할 수 없습니다.\n" + e.getMessage());
+                    }
+                }
+            });
+            dialog.showAndWait();
+        } catch (IOException | ParserConfigurationException | SAXException e) {
+            showAlert("문서 열기 실패", "참고 문서를 읽을 수 없습니다.\n" + e.getMessage());
+        }
+    }
+
+    private ScrollPane createDocumentViewer(byte[] document)
+            throws IOException, ParserConfigurationException, SAXException {
+        org.w3c.dom.Document xml = readDocumentXml(document);
+        VBox content = new VBox(10);
+        content.setPadding(new Insets(18));
+        content.setStyle("-fx-background-color: #fffdf8;");
+        NodeList children = xml.getElementsByTagNameNS(WORD_NAMESPACE, "body").item(0).getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            org.w3c.dom.Node item = children.item(i);
+            if (!(item instanceof Element element) || !WORD_NAMESPACE.equals(element.getNamespaceURI())) continue;
+            if ("p".equals(element.getLocalName())) {
+                String text = documentText(element);
+                if (!text.isBlank()) {
+                    Label paragraph = new Label(text);
+                    paragraph.setWrapText(true);
+                    paragraph.setMaxWidth(1150);
+                    content.getChildren().add(paragraph);
+                }
+            } else if ("tbl".equals(element.getLocalName())) {
+                content.getChildren().add(createDocumentTable(element));
+            }
+        }
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setPannable(true);
+        return scroll;
+    }
+
+    private GridPane createDocumentTable(Element table) {
+        GridPane grid = new GridPane();
+        grid.setStyle("-fx-background-color: #c8b89c; -fx-hgap: 1; -fx-vgap: 1; -fx-padding: 1;");
+        int rowIndex = 0;
+        for (org.w3c.dom.Node row = table.getFirstChild(); row != null; row = row.getNextSibling()) {
+            if (!(row instanceof Element rowElement) || !WORD_NAMESPACE.equals(row.getNamespaceURI())
+                    || !"tr".equals(row.getLocalName())) continue;
+            int column = 0;
+            for (org.w3c.dom.Node cell = row.getFirstChild(); cell != null; cell = cell.getNextSibling()) {
+                if (!(cell instanceof Element cellElement) || !WORD_NAMESPACE.equals(cell.getNamespaceURI())
+                        || !"tc".equals(cell.getLocalName())) continue;
+                Label label = new Label(documentText(cellElement));
+                label.setWrapText(true);
+                label.setMinWidth(220);
+                label.setPrefWidth(220);
+                label.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+                label.setPadding(new Insets(9));
+                label.setStyle(rowIndex == 0
+                        ? "-fx-background-color: #e9d7b7; -fx-font-weight: bold; -fx-text-fill: #49352b;"
+                        : "-fx-background-color: #fffdf8; -fx-text-fill: #342c27;");
+                grid.add(label, column++, rowIndex);
+            }
+            rowIndex++;
+        }
+        return grid;
+    }
+
+    private static String documentText(Element element) {
+        NodeList paragraphs = element.getElementsByTagNameNS(WORD_NAMESPACE, "p");
+        if ("p".equals(element.getLocalName())) return paragraphText(element);
+        StringJoiner result = new StringJoiner("\n");
+        for (int i = 0; i < paragraphs.getLength(); i++) {
+            String text = paragraphText((Element) paragraphs.item(i));
+            if (!text.isBlank()) result.add(text);
+        }
+        return result.toString();
+    }
+
+    private static String paragraphText(Element paragraph) {
+        NodeList texts = paragraph.getElementsByTagNameNS(WORD_NAMESPACE, "t");
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < texts.getLength(); i++) result.append(texts.item(i).getTextContent());
+        return result.toString();
+    }
+
+    private static final String WORD_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+    static org.w3c.dom.Document readDocumentXml(byte[] document)
+            throws IOException, ParserConfigurationException, SAXException {
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(document))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (!"word/document.xml".equals(entry.getName())) continue;
+                DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+                factory.setNamespaceAware(true);
+                factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+                factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+                return factory.newDocumentBuilder().parse(zip);
+            }
+        }
+        throw new IOException("DOCX 문서 내용을 찾을 수 없습니다.");
+    }
+
+    static String readReferenceText(byte[] document) throws IOException, XMLStreamException {
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(document))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (!"word/document.xml".equals(entry.getName())) continue;
+                XMLInputFactory factory = XMLInputFactory.newFactory();
+                factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+                factory.setProperty("javax.xml.stream.isSupportingExternalEntities", false);
+                XMLStreamReader reader = factory.createXMLStreamReader(zip);
+                StringBuilder result = new StringBuilder();
+                while (reader.hasNext()) {
+                    int event = reader.next();
+                    if (event == XMLStreamConstants.START_ELEMENT && "t".equals(reader.getLocalName())) {
+                        result.append(reader.getElementText());
+                    } else if (event == XMLStreamConstants.END_ELEMENT && "p".equals(reader.getLocalName())) {
+                        result.append("\n\n");
+                    }
+                }
+                reader.close();
+                return result.toString();
+            }
+        }
+        throw new IOException("DOCX 문서 내용을 찾을 수 없습니다.");
     }
 
     private static File sampleDirectory() {
@@ -712,9 +938,16 @@ public class DexaMainView extends BorderPane {
                 : "이 환자는 T-score가 아닌 Z-score(연령 기대 범위) 기준으로 판정합니다.\n사유: " + basis.reason()
                   + "\n\nWHO 골다공증 분류를 적용하지 않습니다.";
         Alert alert = new Alert(Alert.AlertType.WARNING);
+        alert.initOwner(stage);
+        alert.initModality(javafx.stage.Modality.WINDOW_MODAL);
         alert.setTitle(title);
         alert.setHeaderText(null);
         alert.setContentText(body);
+        alert.setOnShown(event -> {
+            Stage popup = (Stage) alert.getDialogPane().getScene().getWindow();
+            popup.toFront();
+            popup.requestFocus();
+        });
         alert.showAndWait();
     }
 

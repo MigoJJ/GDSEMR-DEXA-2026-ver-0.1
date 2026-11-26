@@ -24,6 +24,7 @@ public class DexaMainApp extends Application {
     public void start(Stage primaryStage) {
         DexaMainView mainView = new DexaMainView(primaryStage, emrService);
         Scene scene = new Scene(mainView, 1280, 850);
+        scene.getStylesheets().add(DexaMainApp.class.getResource("/theme/cezanne.css").toExternalForm());
 
         primaryStage.setTitle("GDSEMR-DEXA-2026 : DEXA 판독 및 급여 적정성 검증 시스템");
         primaryStage.setScene(scene);
