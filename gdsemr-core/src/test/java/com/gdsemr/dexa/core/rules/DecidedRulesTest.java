@@ -19,6 +19,7 @@ class DecidedRulesTest {
         spine.setVertebraScore(SpineVertebra.L2, BoneScore.of("L2", 0.88, -1.5, -0.6));
         spine.setVertebraScore(SpineVertebra.L3, BoneScore.of("L3", 0.86, -2.1, -0.7));
         spine.setVertebraScore(SpineVertebra.L4, BoneScore.of("L4", 0.85, -2.0, -0.8));
+        spine.setCombinationScore(SpineCombination.L1_L4, BoneScore.of("L1-L4", 0.86, -1.6, -0.6));
 
         LumbarEvaluationResult r = new LumbarSpineRuleEngine().evaluate(spine, null);
 
@@ -33,6 +34,7 @@ class DecidedRulesTest {
         spine.setVertebraScore(SpineVertebra.L2, BoneScore.of("L2", 0.88, -2.1, -0.6));
         spine.setVertebraScore(SpineVertebra.L3, BoneScore.of("L3", 0.86, -2.2, -0.7));
         spine.setVertebraScore(SpineVertebra.L4, BoneScore.of("L4", 0.75, -3.5, -1.2));
+        spine.setCombinationScore(SpineCombination.L1_L3, BoneScore.of("L1-L3", 0.87, -2.1, -0.4));
         List<LumbarClinicalFlag> flags = List.of(
                 new LumbarClinicalFlag(SpineVertebra.L4, LumbarExclusionReason.DEGENERATIVE_CHANGE, "  ", true));
 
@@ -73,5 +75,25 @@ class DecidedRulesTest {
 
         assertThat(engine.evaluate(null, lastDxa, today, true).isEligibleForFollowUpDxa()).isTrue();
         assertThat(engine.evaluate(null, lastDxa, today, false).isEligibleForFollowUpDxa()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Report: resident registration number is masked in the printed patient ID")
+    void reportMasksResidentNumber() {
+        assertThat(DxaInterpretationEngine.maskPatientId("000000-0000000")).isEqualTo("000000-*******");
+        assertThat(DxaInterpretationEngine.maskPatientId("P999")).isEqualTo("P999");
+    }
+
+    @Test
+    @DisplayName("Audit rationale states that discrepancies exist when warnings are raised, not 'no deviation'")
+    void rationaleReflectsDiscrepancy() {
+        LumbarSpineData spine = new LumbarSpineData();
+        spine.setVertebraScore(SpineVertebra.L1, BoneScore.of("L1", 0.90, 0.2, 0.3));
+        spine.setVertebraScore(SpineVertebra.L2, BoneScore.of("L2", 0.88, 0.4, 0.5));
+        spine.setVertebraScore(SpineVertebra.L3, BoneScore.of("L3", 0.86, -0.2, 0.0));
+        spine.setVertebraScore(SpineVertebra.L4, BoneScore.of("L4", 0.85, -1.0, -0.8));
+        spine.setCombinationScore(SpineCombination.L1_L4, BoneScore.of("L1-L4", 0.86, -0.2, -0.2));
+        LumbarEvaluationResult r = new LumbarSpineRuleEngine().evaluate(spine, null);
+        assertThat(r.getAuditRationale()).contains("의사 확인이 필요").doesNotContain("골편차(>=1.0)나");
     }
 }

@@ -68,6 +68,7 @@ class BoundaryValueTest {
 
         // Case 2: Exactly 2 valid → usable
         spine.setVertebraScore(SpineVertebra.L2, BoneScore.of("L2", 0.9, -2.1, -0.4));
+        spine.setCombinationScore(SpineCombination.L1_L2, BoneScore.of("L1-L2", 0.85, -2.05, -0.4));
         LumbarEvaluationResult result2 = engine.evaluate(spine, null);
         assertThat(result2.isSpineUsable()).isTrue()
                 .withFailMessage("Spine with 2 vertebrae should be usable");

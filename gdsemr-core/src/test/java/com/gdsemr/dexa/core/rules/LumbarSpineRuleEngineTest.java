@@ -45,7 +45,7 @@ class LumbarSpineRuleEngineTest {
         assertThat(result.getSelectedCombination()).isEqualTo(SpineCombination.L1_L4);
         assertThat(result.getSelectedScore().getTScore()).isEqualTo(-2.4);
         assertThat(result.getSelectedScore().getBmd()).isEqualTo(0.861);
-        assertThat(result.getAuditRationale()).contains("L1-L4 전체 분절에 유의미한 골편차");
+        assertThat(result.getAuditRationale()).contains("편차 1.0 이상이 없고 배제 사유도 없어");
     }
 
     @Test

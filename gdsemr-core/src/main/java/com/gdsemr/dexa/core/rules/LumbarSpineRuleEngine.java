@@ -51,6 +51,7 @@ public class LumbarSpineRuleEngine {
 
         // 2. Identify T-score discrepancy >= 1.0 between any two measured levels (LUMBAR-ADJ-01)
         Map<SpineVertebra, String> discrepancyNotes = new EnumMap<>(SpineVertebra.class);
+        int discrepancyPairs = 0;
         for (int i = 0; i < measured.size(); i++) {
             for (int j = i + 1; j < measured.size(); j++) {
                 SpineVertebra a = measured.get(i);
@@ -62,6 +63,7 @@ public class LumbarSpineRuleEngine {
                     if (diff >= 1.0) {
                         String note = String.format("분절(%s T:%.1f vs %s T:%.1f) 간 편차 %.1f >= 1.0",
                                 a.getLabel(), tA, b.getLabel(), tB, diff);
+                        discrepancyPairs++;
                         discrepancyNotes.putIfAbsent(a, note);
                         discrepancyNotes.putIfAbsent(b, note);
                         result.addWarning(String.format("[심평원 심사주의] %s", note));
@@ -114,6 +116,7 @@ public class LumbarSpineRuleEngine {
             result.setSpineUsable(false);
             result.addWarning(String.format("[심평원 삭감 기준] 잔여 분절 %s 으로 구성되는 연속 복합 행이 없음. 요추 결과 사용 불가, 검토 필요.",
                     remaining));
+            result.addWarning("[REQUIRES_REVIEW] 잔여 분절이 연속되지 않아 리포트의 복합 행을 사용할 수 없음. 의사 확인 필요.");
             result.setAuditRationale("잔여 분절이 연속되지 않아 복합 행을 구성할 수 없어 요추 판독 불가 판정.");
             return result;
         }
@@ -122,17 +125,23 @@ public class LumbarSpineRuleEngine {
         result.setSelectedCombination(recommendedCombo);
 
         if (recommendedCombo != null) {
+            // Composite row is taken from the device report only (equipment-computed BMD and T/Z).
             BoneScore comboScore = spineData.getCombinationScore(recommendedCombo);
             if (comboScore == null) {
-                // Calculate arithmetic mean if composite score is not directly printed
-                comboScore = calculateCompositeScore(recommendedCombo.getIncludedVertebrae(), spineData);
+                result.setSpineUsable(false);
+                result.addWarning(String.format("[REQUIRES_REVIEW] %s 복합 행이 리포트에 없음. 분절 평균으로 대체하지 않으며 의사 확인 필요.",
+                        recommendedCombo.getLabel()));
+                result.setAuditRationale("리포트 복합 행이 없어 요추 판정 보류.");
+                return result;
             }
             result.setSelectedScore(comboScore);
         }
 
         // 6. Formulate Audit Rationale
-        if (excluded.isEmpty()) {
-            result.setAuditRationale("L1-L4 전체 분절에 유의미한 골편차(>=1.0)나 골절/퇴행성 변화 배제 사유가 없어 표준 L1-L4 평균을 적용함.");
+        if (excluded.isEmpty() && discrepancyPairs > 0) {
+            result.setAuditRationale(String.format("분절 간 T-score 편차 1.0 이상이 %d건 있어 의사 확인이 필요함. 배제는 확정되지 않았으며 현재 선택 조합을 그대로 표시함.", discrepancyPairs));
+        } else if (excluded.isEmpty()) {
+            result.setAuditRationale("분절 간 T-score 편차 1.0 이상이 없고 배제 사유도 없어 선택 조합을 그대로 적용함.");
         } else {
             StringBuilder sb = new StringBuilder();
             sb.append("배제 분절: ");

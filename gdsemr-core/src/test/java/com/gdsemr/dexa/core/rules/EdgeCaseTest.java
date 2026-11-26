@@ -47,6 +47,7 @@ class EdgeCaseTest {
         spine.setVertebraScore(SpineVertebra.L2, BoneScore.of("L2", 0.85, uniformT, -0.4));
         spine.setVertebraScore(SpineVertebra.L3, BoneScore.of("L3", 0.85, uniformT, -0.4));
         spine.setVertebraScore(SpineVertebra.L4, BoneScore.of("L4", 0.85, uniformT, -0.4));
+        spine.setCombinationScore(SpineCombination.L1_L4, BoneScore.of("L1-L4", 0.85, uniformT, -0.4));
 
         LumbarEvaluationResult result = engine.evaluate(spine, null);
         assertThat(result.isSpineUsable()).isTrue();
@@ -88,6 +89,8 @@ class EdgeCaseTest {
         spine.setVertebraScore(SpineVertebra.L2, BoneScore.of("L2", 0.88, -2.1, -0.2));
         spine.setVertebraScore(SpineVertebra.L3, BoneScore.of("L3", 0.86, -2.2, -0.3));
         spine.setVertebraScore(SpineVertebra.L4, BoneScore.of("L4", 0.75, -3.5, -1.2));
+        spine.setCombinationScore(SpineCombination.L1_L4, BoneScore.of("L1-L4", 0.84, -2.2, -0.6));
+        spine.setCombinationScore(SpineCombination.L1_L3, BoneScore.of("L1-L3", 0.87, -2.1, -0.4));
         return spine;
     }
 
@@ -189,6 +192,8 @@ class EdgeCaseTest {
         spine.setVertebraScore(SpineVertebra.L2, BoneScore.of("L2", 0.9, -2.1, -0.4));
         spine.setVertebraScore(SpineVertebra.L3, BoneScore.of("L3", 0.85, -2.0, -0.3));
         spine.setVertebraScore(SpineVertebra.L4, BoneScore.of("L4", 0.75, -3.0, -1.5));
+
+        spine.setCombinationScore(SpineCombination.L1_L2, BoneScore.of("L1-L2", 0.85, -2.05, -0.4));
 
         // Exclude L3, L4 (2 excluded)
         List<LumbarClinicalFlag> flags = List.of(

@@ -52,21 +52,36 @@ public class DxaInterpretationEngine {
         if (patient.isBilateralOophorectomy()) diagnosis.addClinicalSummaryPoint("[임상 정보] 양측 난소 적출 (입력값)");
     }
 
-    private void addZScoreSummary(OverallDxaDiagnosis diagnosis, LumbarEvaluationResult lumbar, FemurEvaluationResult femur) {
+    /**
+     * Z-score basis: the lowest Z among the diagnostic sites (lumbar composite row, femoral neck, total hip).
+     * Wards and trochanter are excluded (DIAG-SITE-01).
+     */
+    private void addZScoreSummary(OverallDxaDiagnosis diagnosis, LumbarEvaluationResult lumbar, FemurData femurData) {
         Double zMin = null;
+        String zRegion = null;
         if (lumbar.isSpineUsable() && lumbar.getSelectedScore() != null && lumbar.getSelectedScore().getZScore() != null) {
             zMin = lumbar.getSelectedScore().getZScore();
+            zRegion = "AP Spine " + (lumbar.getSelectedCombination() != null ? lumbar.getSelectedCombination().getLabel() : "");
         }
-        if (femur.getSelectedScore() != null && femur.getSelectedScore().getZScore() != null) {
-            zMin = zMin == null ? femur.getSelectedScore().getZScore() : Math.min(zMin, femur.getSelectedScore().getZScore());
+        Double[] femurZ = {
+                femurData.getNeck() != null ? femurData.getNeck().getZScore() : null,
+                femurData.getTotal() != null ? femurData.getTotal().getZScore() : null
+        };
+        String[] femurLabel = {"Femur Neck", "Femur Total"};
+        for (int i = 0; i < femurZ.length; i++) {
+            if (femurZ[i] != null && (zMin == null || femurZ[i] < zMin)) {
+                zMin = femurZ[i];
+                zRegion = femurLabel[i];
+            }
         }
         if (zMin == null) {
             diagnosis.addAuditCheckpoint("Z-score 판정 대상이나 사용할 Z-score가 없음");
             return;
         }
         diagnosis.setWorstZScore(zMin);
+        diagnosis.setWorstZRegion(zRegion);
         if (zMin <= -2.0) {
-            diagnosis.addClinicalSummaryPoint(String.format("Z-score %.1f: 연령 기대치 이하 (below the expected range for age). 골다공증 진단이 아니며, 2차성 원인 검토를 권고함.", zMin));
+            diagnosis.addClinicalSummaryPoint(String.format("Z-score %.1f: 연령 기대치 이하 (below the expected range for age). 2차성 원인 검토를 권고함.", zMin));
         } else {
             diagnosis.addClinicalSummaryPoint(String.format("Z-score %.1f: 연령 기대 범위 이내.", zMin));
         }
@@ -137,7 +152,7 @@ public class DxaInterpretationEngine {
             boolean isEligible = worstT <= -2.5; // 다334가 및 골다공증 치료제 급여 기준 (T-score <= -2.5)
             diagnosis.setHiraReimbursementEligible(isEligible);
         } else if (basis.basis() == ScoreBasisRules.Basis.Z_SCORE_AGE_RANGE) {
-            addZScoreSummary(diagnosis, lumbarResult, femurResult);
+            addZScoreSummary(diagnosis, lumbarResult, scanData.getFemur());
         } else {
             diagnosis.addAuditCheckpoint("판정 보류: " + basis.reason());
         }
@@ -172,7 +187,7 @@ public class DxaInterpretationEngine {
         sb.append("                 [GDSEMR-DEXA-2026] 골밀도 판독 소견서              \n");
         sb.append("====================================================================\n");
         sb.append(String.format("환자번호: %-12s 성명: %-8s 성별/연령: %s/%.1f세\n",
-                safeStr(p.getPatientId()), safeStr(p.getName()), safeStr(p.getSex()), p.getAgeYears() != null ? p.getAgeYears() : 0.0));
+                maskPatientId(p.getPatientId()), safeStr(p.getName()), safeStr(p.getSex()), p.getAgeYears() != null ? p.getAgeYears() : 0.0));
         sb.append(String.format("신장/체중: %.1f cm / %.1f kg  생년월일: %s\n",
                 p.getHeightCm() != null ? p.getHeightCm() : 0.0,
                 p.getWeightKg() != null ? p.getWeightKg() : 0.0,
@@ -246,10 +261,10 @@ public class DxaInterpretationEngine {
             Double z = diag.getWorstZScore();
             sb.append("▶ 판정 기준: Z-score (연령 기대 범위)\n");
             sb.append(String.format("▶ 최저 Z-score: %s (부위: %s, 참고 T-score %s)\n",
-                    z != null ? String.format("%.1f", z) : "-", diag.getWorstRegion(),
+                    z != null ? String.format("%.1f", z) : "-", diag.getWorstZRegion(),
                     diag.getWorstTScore() != null ? String.format("%.1f", diag.getWorstTScore()) : "-"));
             if (z != null && z <= -2.0) {
-                sb.append("▶ 연령 판정: 연령 기대치 이하 (below the expected range for age). 골다공증 진단이 아니며, 2차성 원인 검토를 권고함.\n");
+                sb.append("▶ 연령 판정: 연령 기대치 이하 (below the expected range for age). 2차성 원인 검토를 권고함.\n");
             } else if (z != null) {
                 sb.append("▶ 연령 판정: 연령 기대 범위 이내.\n");
             }
@@ -284,6 +299,11 @@ public class DxaInterpretationEngine {
         sb.append("====================================================================\n");
 
         return sb.toString();
+    }
+
+    static String maskPatientId(String id) {
+        if (id == null) return "-";
+        return id.matches("\\d{6}-\\d{7}") ? id.substring(0, 7) + "*******" : id;
     }
 
     private String safeStr(String s) {

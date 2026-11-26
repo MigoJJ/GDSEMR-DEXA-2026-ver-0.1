@@ -31,9 +31,10 @@ public enum WhoClassification {
     }
 
     public static WhoClassification fromTScore(double tScore) {
-        if (tScore >= -1.0) {
+        java.math.BigDecimal t = java.math.BigDecimal.valueOf(tScore);
+        if (t.compareTo(new java.math.BigDecimal("-1.0")) >= 0) {
             return NORMAL;
-        } else if (tScore > -2.5) {
+        } else if (t.compareTo(new java.math.BigDecimal("-2.5")) > 0) {
             return OSTEOPENIA;
         } else {
             return OSTEOPOROSIS;

@@ -21,6 +21,7 @@ public class OverallDxaDiagnosis {
     private String draftReportText;
     private com.gdsemr.dexa.core.rules.ScoreBasisRules.Decision scoreBasis;
     private Double worstZScore;
+    private String worstZRegion;
 
     public OverallDxaDiagnosis() {
     }
@@ -125,6 +126,14 @@ public class OverallDxaDiagnosis {
 
     public void setDraftReportText(String draftReportText) {
         this.draftReportText = draftReportText;
+    }
+
+    public String getWorstZRegion() {
+        return worstZRegion;
+    }
+
+    public void setWorstZRegion(String worstZRegion) {
+        this.worstZRegion = worstZRegion;
     }
 
     public Double getWorstZScore() {

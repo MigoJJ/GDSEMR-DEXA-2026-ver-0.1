@@ -56,4 +56,15 @@ class ScoreBasisDisplayTest {
                 .doesNotContain("T-score > -2.5")
                 .doesNotContain("보험 급여 인정 (T-score");
     }
+
+    @Test
+    @DisplayName("SCORE-SEL-01 / DIAG-SITE-01: Z basis uses the lowest Z among neck and total (Wards/Troch excluded)")
+    void zBasisLowestSite() {
+        DxaScanData s = scan(false);
+        s.getFemur().setTotal(BoneScore.of("Total", 0.90, 0.1, -1.2));
+        s.getFemur().setWards(BoneScore.of("Wards", 0.80, -3.0, -2.5));
+        OverallDxaDiagnosis d = new DxaInterpretationEngine().interpret(s, null, null, null, null);
+        assertThat(d.getWorstZScore()).isEqualTo(-1.2);
+        assertThat(d.getWorstZRegion()).isEqualTo("Femur Total");
+    }
 }
