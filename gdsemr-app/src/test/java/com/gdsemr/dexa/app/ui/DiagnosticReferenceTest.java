@@ -29,4 +29,30 @@ class DiagnosticReferenceTest {
             assertThat(firstTable.getElementsByTagNameNS("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "tr").getLength()).isEqualTo(5);
         }
     }
+
+    @Test
+    void bundledKoreanDiagnosticCriteriaCanBeRead() throws Exception {
+        String text = DexaMainView.loadReferenceString("/reference/diagnostic-criteria-ko.txt");
+        assertThat(text).isNotBlank();
+        assertThat(text).contains(
+                "공고 제2025-132호",
+                "SCORE-SEL-01",
+                "WHO-THR-01",
+                "워드삼각 (Ward's)",
+                "데노수맙(프롤리아)"
+        );
+    }
+
+    @Test
+    void bundledEnglishDiagnosticCriteriaCanBeRead() throws Exception {
+        String text = DexaMainView.loadReferenceString("/reference/diagnostic-criteria-en.txt");
+        assertThat(text).isNotBlank();
+        assertThat(text).contains(
+                "Notice No. 2025-132",
+                "SCORE-SEL-01",
+                "WHO-THR-01",
+                "Ward's Triangle",
+                "Denosumab (Prolia)"
+        );
+    }
 }

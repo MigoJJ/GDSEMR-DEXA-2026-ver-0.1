@@ -61,7 +61,9 @@ public class DxaInterpretationEngine {
         String zRegion = null;
         if (lumbar.isSpineUsable() && lumbar.getSelectedScore() != null && lumbar.getSelectedScore().getZScore() != null) {
             zMin = lumbar.getSelectedScore().getZScore();
-            zRegion = "AP Spine " + (lumbar.getSelectedCombination() != null ? lumbar.getSelectedCombination().getLabel() : "");
+            String spineScope = lumbar.getEvaluatedScope() != null ? lumbar.getEvaluatedScope()
+                    : (lumbar.getSelectedCombination() != null ? lumbar.getSelectedCombination().getLabel() : "");
+            zRegion = "AP Spine " + spineScope;
         }
         Double[] femurZ = {
                 femurData.getNeck() != null ? femurData.getNeck().getZScore() : null,
@@ -85,6 +87,13 @@ public class DxaInterpretationEngine {
         } else {
             diagnosis.addClinicalSummaryPoint(String.format("Z-score %.1f: 연령 기대 범위 이내.", zMin));
         }
+    }
+
+    public OverallDxaDiagnosis interpret(DxaScanData scanData,
+                                         List<LumbarClinicalFlag> clinicalFlags,
+                                         DenosumabAdministrationRecord lastDenosumabRecord,
+                                         LocalDate evaluationDate) {
+        return interpret(scanData, clinicalFlags, lastDenosumabRecord, null, evaluationDate);
     }
 
     public OverallDxaDiagnosis interpret(DxaScanData scanData,
@@ -115,11 +124,13 @@ public class DxaInterpretationEngine {
         String worstRegion = "";
         Double worstT = null;
         Double worstBmd = null;
+        String spineScopeLabel = lumbarResult.getEvaluatedScope() != null ? lumbarResult.getEvaluatedScope()
+                : (lumbarResult.getSelectedCombination() != null ? lumbarResult.getSelectedCombination().getLabel() : "");
 
         if (spineT != null && femurT != null) {
             if (spineT <= femurT) {
                 worstT = spineT;
-                worstRegion = "AP Spine " + (lumbarResult.getSelectedCombination() != null ? lumbarResult.getSelectedCombination().getLabel() : "");
+                worstRegion = "AP Spine " + spineScopeLabel;
                 worstBmd = lumbarResult.getSelectedScore().getBmd();
             } else {
                 worstT = femurT;
@@ -128,7 +139,7 @@ public class DxaInterpretationEngine {
             }
         } else if (spineT != null) {
             worstT = spineT;
-            worstRegion = "AP Spine " + (lumbarResult.getSelectedCombination() != null ? lumbarResult.getSelectedCombination().getLabel() : "");
+            worstRegion = "AP Spine " + spineScopeLabel;
             worstBmd = lumbarResult.getSelectedScore().getBmd();
         } else if (femurT != null) {
             worstT = femurT;
@@ -210,11 +221,20 @@ public class DxaInterpretationEngine {
                         s.getZScore() != null ? s.getZScore() : 0.0));
             }
         }
-        if (l.getSelectedScore() != null && l.getSelectedCombination() != null) {
-            sb.append(String.format("   => 선택 조합 (%s): BMD %.3f g/cm², T-score %.1f\n",
-                    l.getSelectedCombination().getLabel(),
+        if (l.getSelectedScore() != null) {
+            String scopeLabel = l.getEvaluatedScope() != null ? l.getEvaluatedScope()
+                    : (l.getSelectedCombination() != null ? l.getSelectedCombination().getLabel() : "유효 분절");
+            sb.append(String.format("   => 요추 심사 평가치 (%s): BMD %.3f g/cm², T-score %.1f (심평원 공고 제2025-132호 평균)\n",
+                    scopeLabel,
                     l.getSelectedScore().getBmd() != null ? l.getSelectedScore().getBmd() : 0.0,
                     l.getSelectedScore().getTScore() != null ? l.getSelectedScore().getTScore() : 0.0));
+            if (l.getReferenceCompositeScore() != null && l.getSelectedCombination() != null) {
+                sb.append(String.format("      [장비 복합 행 참고치 (%s)]: BMD %.3f g/cm², T-score %.1f, Z-score %.1f\n",
+                        l.getSelectedCombination().getLabel(),
+                        l.getReferenceCompositeScore().getBmd() != null ? l.getReferenceCompositeScore().getBmd() : 0.0,
+                        l.getReferenceCompositeScore().getTScore() != null ? l.getReferenceCompositeScore().getTScore() : 0.0,
+                        l.getReferenceCompositeScore().getZScore() != null ? l.getReferenceCompositeScore().getZScore() : 0.0));
+            }
         }
 
         // Femur

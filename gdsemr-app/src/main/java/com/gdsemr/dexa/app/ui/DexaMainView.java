@@ -119,6 +119,9 @@ public class DexaMainView extends BorderPane {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        Button criteriaBtn = new Button("📖 판독기준");
+        criteriaBtn.setOnAction(e -> handleOpenDiagnosticCriteria());
+
         Button openPdfBtn = new Button("📂 DICOM 검사지 선택");
         openPdfBtn.setOnAction(e -> handleOpenFile());
 
@@ -136,7 +139,7 @@ public class DexaMainView extends BorderPane {
         saveEmrBtn.getStyleClass().add("save-action");
         saveEmrBtn.setOnAction(e -> handleSaveToEmr());
 
-        toolBar.getChildren().addAll(title, subtitle, spacer, openPdfBtn, reloadYayBtn, copyReportBtn, saveEmrBtn);
+        toolBar.getChildren().addAll(title, subtitle, spacer, criteriaBtn, openPdfBtn, reloadYayBtn, copyReportBtn, saveEmrBtn);
 
         // Patient / Exam Banner
         HBox banner = new HBox(20);
@@ -411,10 +414,8 @@ public class DexaMainView extends BorderPane {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button referenceButton = new Button("진단 기준 문서 열기");
-        referenceButton.setOnAction(e -> handleOpenReference(
-                "/reference/diagnostic-reference.docx", "진단 기준 참고서",
-                "프로젝트 진단 기준 · 의사 검토 필요", "diagnostic-reference.docx"));
+        Button referenceButton = new Button("📖 판독기준");
+        referenceButton.setOnAction(e -> handleOpenDiagnosticCriteria());
 
         Button followUpButton = new Button("Follow-up 추적 일정");
         followUpButton.setOnAction(e -> handleOpenFollowUp());
@@ -458,6 +459,88 @@ public class DexaMainView extends BorderPane {
         } catch (IOException e) {
             showAlert("문서 열기 실패", "추적 일정 문서를 읽을 수 없습니다.\n" + e.getMessage());
         }
+    }
+
+    static String loadReferenceString(String resourcePath) throws IOException {
+        try (InputStream in = DexaMainView.class.getResourceAsStream(resourcePath)) {
+            if (in == null) throw new IOException("리소스를 찾을 수 없습니다: " + resourcePath);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void handleOpenDiagnosticCriteria() {
+        try {
+            String koText = loadReferenceString("/reference/diagnostic-criteria-ko.txt");
+            String enText = loadReferenceString("/reference/diagnostic-criteria-en.txt");
+
+            TabPane tabPane = new TabPane();
+            tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+
+            Tab koTab = new Tab("🇰🇷 한국어 판독 기준 및 알고리즘", createMonospaceViewer(koText, "diagnostic-criteria-ko.txt"));
+            Tab enTab = new Tab("🇺🇸 English Diagnostic Criteria & Algorithms", createMonospaceViewer(enText, "diagnostic-criteria-en.txt"));
+
+            tabPane.getTabs().addAll(koTab, enTab);
+            tabPane.setPrefSize(1040, 700);
+
+            Dialog<Void> dialog = new Dialog<>();
+            dialog.initOwner(stage);
+            dialog.setTitle("GDSEMR-DEXA-2026 : 골밀도 판독 기준 및 급여 심사 알고리즘 대장");
+            dialog.setHeaderText("보건복지부/심평원 공고 제2025-132호 · ISCD 2023 Adult Positions · WHO 골밀도 판정 기준");
+            dialog.getDialogPane().setContent(tabPane);
+            dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+            dialog.showAndWait();
+        } catch (IOException e) {
+            showAlert("판독 기준 문서 열기 실패", "판독 기준 참고 파일을 읽을 수 없습니다.\n" + e.getMessage());
+        }
+    }
+
+    private Node createMonospaceViewer(String content, String defaultFileName) {
+        VBox box = new VBox(8);
+        box.setPadding(new Insets(10));
+        box.setStyle("-fx-background-color: #f7fafc;");
+
+        HBox actionRow = new HBox(10);
+        actionRow.setAlignment(Pos.CENTER_LEFT);
+
+        Button copyBtn = new Button("📋 전체 내용 복사");
+        copyBtn.setOnAction(e -> {
+            Clipboard clipboard = Clipboard.getSystemClipboard();
+            ClipboardContent c = new ClipboardContent();
+            c.putString(content);
+            clipboard.setContent(c);
+            statusLabel.setText("판독 기준 전문을 클립보드에 복사했습니다.");
+        });
+
+        Button saveBtn = new Button("💾 텍스트 파일 저장");
+        saveBtn.setOnAction(e -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("판독 기준 문서 저장");
+            chooser.setInitialFileName(defaultFileName);
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("텍스트 문서 (*.txt)", "*.txt"));
+            File file = chooser.showSaveDialog(stage);
+            if (file != null) {
+                try {
+                    Files.writeString(file.toPath(), content, StandardCharsets.UTF_8);
+                    statusLabel.setText("판독 기준 문서를 저장했습니다: " + file.getName());
+                } catch (IOException ex) {
+                    showAlert("저장 실패", "파일 저장 중 오류가 발생했습니다: " + ex.getMessage());
+                }
+            }
+        });
+
+        Label hintLabel = new Label("※ 등폭 글꼴(Monospace)로 정렬된 표가 포함되어 있습니다.");
+        hintLabel.setStyle("-fx-text-fill: #718096; -fx-font-size: 11px;");
+
+        actionRow.getChildren().addAll(copyBtn, saveBtn, hintLabel);
+
+        TextArea textArea = new TextArea(content);
+        textArea.setEditable(false);
+        textArea.setWrapText(false);
+        textArea.setStyle("-fx-font-family: 'Consolas', 'Menlo', 'Courier New', monospace; -fx-font-size: 12.5px; -fx-text-fill: #1a202c; -fx-control-inner-background: #ffffff;");
+        VBox.setVgrow(textArea, Priority.ALWAYS);
+
+        box.getChildren().addAll(actionRow, textArea);
+        return box;
     }
 
     private void handleOpenReference(String resource, String title, String header, String fileName) {
@@ -774,11 +857,17 @@ public class DexaMainView extends BorderPane {
         DenosumabEvaluationResult denosumab = currentDiagnosis.getDenosumabEvaluation();
 
         // 1. Spine Summary
-        if (lumbar.isSpineUsable() && lumbar.getSelectedCombination() != null && lumbar.getSelectedScore() != null) {
-            spineResultSummaryLabel.setText(String.format("요추 선택 조합: %s (BMD %.3f, T-score %.1f)",
-                    lumbar.getSelectedCombination().getLabel(),
+        if (lumbar.isSpineUsable() && lumbar.getSelectedScore() != null) {
+            String scopeLabel = lumbar.getEvaluatedScope() != null ? lumbar.getEvaluatedScope()
+                    : (lumbar.getSelectedCombination() != null ? lumbar.getSelectedCombination().getLabel() : "유효 분절");
+            String refComp = (lumbar.getReferenceCompositeScore() != null && lumbar.getSelectedCombination() != null)
+                    ? String.format(" [장비 %s: T %.1f]", lumbar.getSelectedCombination().getLabel(), lumbar.getReferenceCompositeScore().getTScore())
+                    : "";
+            spineResultSummaryLabel.setText(String.format("요추 심사 기준: %s 평균 (BMD %.3f, T-score %.1f)%s",
+                    scopeLabel,
                     lumbar.getSelectedScore().getBmd() != null ? lumbar.getSelectedScore().getBmd() : 0.0,
-                    lumbar.getSelectedScore().getTScore() != null ? lumbar.getSelectedScore().getTScore() : 0.0));
+                    lumbar.getSelectedScore().getTScore() != null ? lumbar.getSelectedScore().getTScore() : 0.0,
+                    refComp));
             spineResultSummaryLabel.setStyle("-fx-font-weight: bold; -fx-text-fill: #276749;");
         } else {
             spineResultSummaryLabel.setText("요추 선택 조합: [청구/판정 불가 - 최소 2부위 적합 분절 미달]");

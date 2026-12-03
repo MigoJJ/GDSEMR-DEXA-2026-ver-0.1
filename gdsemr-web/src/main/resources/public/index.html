@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GDSEMR-DEXA-2026 : DEXA 판독 및 급여 적정성 검증 시스템</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Top Navigation Header -->
+  <header class="app-header">
+    <div class="header-left">
+      <div class="logo-badge">DEXA</div>
+      <div class="header-titles">
+        <h1 class="app-title">GDSEMR-DEXA-2026</h1>
+        <span class="app-subtitle">골밀도 판독 및 심평원 급여 적정성 검증 (공고 제2025-132호 준수)</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="btnCriteria" class="btn btn-secondary">📖 판독기준</button>
+      <label class="btn btn-primary file-upload-label">
+        📂 DICOM 선택
+        <input type="file" id="fileInput" accept=".dcm,application/dicom" style="display:none;">
+      </label>
+      <button id="btnCopyReport" class="btn btn-action" disabled>📋 소견서 복사</button>
+      <button id="btnSaveEmr" class="btn btn-success" disabled>💾 EMR 저장</button>
+    </div>
+  </header>
+
+  <!-- Patient & Exam Meta Banner -->
+  <section class="patient-banner">
+    <div class="banner-item"><span class="meta-label">환자명</span><span id="metaPatientName" class="meta-val">-</span></div>
+    <div class="banner-item"><span class="meta-label">등록번호</span><span id="metaPatientId" class="meta-val">-</span></div>
+    <div class="banner-item"><span class="meta-label">성별/연령</span><span id="metaSexAge" class="meta-val">-</span></div>
+    <div class="banner-item"><span class="meta-label">신체계측</span><span id="metaBody" class="meta-val">-</span></div>
+    <div class="banner-item"><span class="meta-label">검사일자</span><span id="metaExamDate" class="meta-val">-</span></div>
+    <div class="banner-item"><span class="meta-label">장비/기관</span><span id="metaEquipment" class="meta-val">-</span></div>
+    <div class="banner-item banner-status"><span id="sysStatusText" class="status-ready">시스템 준비 완료. DICOM 파일을 열어주세요.</span></div>
+  </section>
+
+  <!-- Main Dual-Column Content -->
+  <main class="app-main">
+    <!-- Left Column: Input Data & Controls -->
+    <section class="panel left-panel">
+      <!-- File Drop Area (Shows when no file loaded or for drag & drop) -->
+      <div id="dropZone" class="drop-zone">
+        <div class="drop-icon">📑</div>
+        <div class="drop-text">DICOM (.dcm) 결과지 파일을 이곳에 드래그하거나 상단 <b>[📂 DICOM 선택]</b> 버튼을 누르세요.</div>
+        <div class="drop-subtext">GE Lunar DPX All-Sites (13.60.033) 포맷 지원 · 픽셀 글리프 매칭 디코딩</div>
+      </div>
+
+      <!-- AP Spine Section -->
+      <div class="section-box">
+        <div class="section-header">
+          <h3>▶ 요추 측정치 및 분절 배제 (AP Spine L1-L4)</h3>
+          <span class="sub-badge">심평원 공고 제2025-132호 평균</span>
+        </div>
+        <div id="spineVertebraeContainer" class="spine-container">
+          <!-- Vertebra cards dynamically generated -->
+          <div class="empty-hint">검사지 파일을 불러오면 L1~L4 분절 수치가 표시됩니다.</div>
+        </div>
+      </div>
+
+      <!-- Femur Section -->
+      <div class="section-box">
+        <div class="section-header">
+          <h3>▶ 대퇴골 측정치 (Femur - Left)</h3>
+          <span class="sub-badge">Neck vs Total 중 최저치</span>
+        </div>
+        <table class="data-table" id="femurTable">
+          <thead>
+            <tr><th>부위 (Region)</th><th>BMD (g/cm²)</th><th>T-score</th><th>Z-score</th><th>진단 판정 상태</th></tr>
+          </thead>
+          <tbody id="femurTableBody">
+            <tr><td colspan="5" class="empty-hint">검사지 파일을 불러오면 대퇴골 수치가 표시됩니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Clinical History & Denosumab Inputs -->
+      <div class="section-box">
+        <div class="section-header">
+          <h3>▶ 임상 정보 및 데노수맙(프롤리아) 투여 이력</h3>
+        </div>
+        <div class="history-grid">
+          <div class="history-item">
+            <label for="selPostmenopausal">폐경 상태</label>
+            <select id="selPostmenopausal" class="form-select">
+              <option value="">미입력 (의사 확인 필요)</option>
+              <option value="true">폐경 후 (Postmenopausal)</option>
+              <option value="false">폐경 전 (Premenopausal)</option>
+            </select>
+          </div>
+          <div class="history-item checkbox-item">
+            <label><input type="checkbox" id="chkOophorectomy"> 양측 난소 적출 (BSO)</label>
+          </div>
+          <div class="history-item checkbox-item">
+            <label><input type="checkbox" id="chkFracture"> 골다공증 골절 병력</label>
+          </div>
+          <div class="history-item checkbox-item">
+            <label><input type="checkbox" id="chkHrt"> 호르몬 대체요법(HRT)</label>
+          </div>
+          <div class="history-item">
+            <label for="inputLastDenosumab">이전 데노수맙 투여일</label>
+            <input type="date" id="inputLastDenosumab" class="form-input">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Live Interpretation & Draft Report -->
+    <section class="panel right-panel">
+      <!-- Diagnostic Summary Badges -->
+      <div class="badges-row">
+        <div class="badge-card" id="cardWho">
+          <div class="badge-title">WHO 진단 분류</div>
+          <div class="badge-value" id="valWhoClassification">미산정</div>
+          <div class="badge-sub" id="valWorstScoreDetail">Worst T: -</div>
+        </div>
+        <div class="badge-card" id="cardReimbursement">
+          <div class="badge-title">심평원 급여 인정 여부</div>
+          <div class="badge-value" id="valReimbursement">판정보류</div>
+          <div class="badge-sub" id="valReimbursementSub">T ≤ -2.5 기준</div>
+        </div>
+        <div class="badge-card" id="cardSpineSummary">
+          <div class="badge-title">요추 심사 기준 (공고 2025-132)</div>
+          <div class="badge-value" id="valSpineSummary">L1~L4 평균</div>
+          <div class="badge-sub" id="valSpineCompositeRef">장비 복합행: -</div>
+        </div>
+      </div>
+
+      <!-- Audit Checkpoints & Warnings -->
+      <div class="section-box alert-box" id="auditAlertBox" style="display:none;">
+        <div class="alert-header">⚠️ 삭감 방지 심사 주의 및 경고</div>
+        <ul id="auditAlertList" class="alert-list"></ul>
+      </div>
+
+      <!-- Clinical Points Summary -->
+      <div class="section-box">
+        <div class="section-header"><h3>▶ 임상 요약 및 판단 근거</h3></div>
+        <ul id="clinicalSummaryList" class="summary-list">
+          <li class="empty-hint">검사지 파싱 후 실시간 소견이 생성됩니다.</li>
+        </ul>
+      </div>
+
+      <!-- Draft Report Textbox -->
+      <div class="section-box report-box">
+        <div class="section-header">
+          <h3>▶ EMR 입력용 골밀도 판독 소견서</h3>
+          <button id="btnCopyReportInner" class="btn btn-sm btn-action">📋 소견서 복사</button>
+        </div>
+        <textarea id="draftReportText" class="report-textarea" readonly placeholder="검사지 파싱 후 의무기록용 표준 소견서가 생성됩니다."></textarea>
+      </div>
+    </section>
+  </main>
+
+  <!-- Criteria Bilingual Modal -->
+  <div id="criteriaModal" class="modal-overlay" style="display:none;">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2>📖 골밀도 판독 기준 및 급여 심사 알고리즘 대장</h2>
+        <div class="modal-tabs">
+          <button id="tabKo" class="modal-tab active">🇰🇷 한국어</button>
+          <button id="tabEn" class="modal-tab">🇺🇸 English</button>
+        </div>
+        <button id="btnCloseModal" class="modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-toolbar">
+          <button id="btnCopyCriteria" class="btn btn-sm btn-secondary">📋 전체 복사</button>
+          <button id="btnDownloadCriteria" class="btn btn-sm btn-secondary">💾 파일 다운로드</button>
+          <span class="modal-hint">※ 등폭 글꼴(Monospace) 정렬 표 지원</span>
+        </div>
+        <textarea id="criteriaContent" class="criteria-textarea" readonly></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastNotification" class="toast" style="display:none;"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

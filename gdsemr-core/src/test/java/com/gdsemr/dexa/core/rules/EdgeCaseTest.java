@@ -288,7 +288,7 @@ class EdgeCaseTest {
     // ==================== Lumbar Combination Selection Logic ====================
 
     @Test
-    @DisplayName("After excluding L2 and L4, remaining L1 and L3 are not contiguous: spine unusable, no combination")
+    @DisplayName("HIRA Notice 2025-132: After excluding L2 and L4 with valid reasons, non-contiguous L1 and L3 are evaluated by T-score average")
     void testLumbarCombinationAfterExclusion() {
         LumbarSpineRuleEngine engine = new LumbarSpineRuleEngine();
         LumbarSpineData spine = new LumbarSpineData();
@@ -306,7 +306,10 @@ class EdgeCaseTest {
         LumbarEvaluationResult result = engine.evaluate(spine, flags);
 
         assertThat(result.getIncludedVertebrae()).containsExactlyInAnyOrder(SpineVertebra.L1, SpineVertebra.L3);
-        assertThat(result.isSpineUsable()).isFalse();
+        assertThat(result.isSpineUsable()).isTrue();
         assertThat(result.getSelectedCombination()).isNull();
+        assertThat(result.getSelectedScore().getTScore()).isEqualTo(-2.0);
+        assertThat(result.getMeanTScore()).isEqualTo(-2.0);
+        assertThat(result.getReferenceCompositeScore()).isNull();
     }
 }

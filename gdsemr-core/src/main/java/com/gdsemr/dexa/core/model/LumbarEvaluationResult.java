@@ -12,6 +12,11 @@ public class LumbarEvaluationResult {
     private Map<SpineVertebra, LumbarClinicalFlag> exclusionFlags = new EnumMap<>(SpineVertebra.class);
     private SpineCombination selectedCombination;
     private BoneScore selectedScore;
+    private BoneScore referenceCompositeScore;
+    private Double meanTScore;
+    private Double meanBmd;
+    private Double meanZScore;
+    private String evaluatedScope;
     private boolean cutRiskAlert = false;
     private List<String> warnings = new ArrayList<>();
     private String auditRationale = "";
@@ -88,6 +93,46 @@ public class LumbarEvaluationResult {
             this.warnings = new ArrayList<>();
         }
         this.warnings.add(warning);
+    }
+
+    public BoneScore getReferenceCompositeScore() {
+        return referenceCompositeScore;
+    }
+
+    public void setReferenceCompositeScore(BoneScore referenceCompositeScore) {
+        this.referenceCompositeScore = referenceCompositeScore;
+    }
+
+    public Double getMeanTScore() {
+        return meanTScore;
+    }
+
+    public void setMeanTScore(Double meanTScore) {
+        this.meanTScore = meanTScore;
+    }
+
+    public Double getMeanBmd() {
+        return meanBmd;
+    }
+
+    public void setMeanBmd(Double meanBmd) {
+        this.meanBmd = meanBmd;
+    }
+
+    public Double getMeanZScore() {
+        return meanZScore;
+    }
+
+    public void setMeanZScore(Double meanZScore) {
+        this.meanZScore = meanZScore;
+    }
+
+    public String getEvaluatedScope() {
+        return evaluatedScope;
+    }
+
+    public void setEvaluatedScope(String evaluatedScope) {
+        this.evaluatedScope = evaluatedScope;
     }
 
     public String getAuditRationale() {

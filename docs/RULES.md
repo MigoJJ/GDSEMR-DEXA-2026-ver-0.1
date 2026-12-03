@@ -12,7 +12,7 @@
 | DIAG-SITE-01 | 진단 부위: 요추 L1-L4, 대퇴경부/전체 고관절 중 낮은 값. Ward's, 대전자는 진단 제외 | ISCD 2023 "Central DXA for Diagnosis" | `FemurRuleEngine` | `FemurRuleEngineTest` | (미서명) |
 | WHO-THR-01 | WHO 분류 | 정상 T ≥ -1.0, 골감소 -2.5 < T < -1.0, 골다공증 T ≤ -2.5. 비교는 BigDecimal로 정확히 수행 | 구현됨 (`WhoClassification.fromTScore`) | (미서명) |
 | LUMBAR-EXCL-01 | 인접 분절 T 차이 ≥ 1.0이면 제외 후보. 사용자 확인 후에만 제외 | CLAUDE.md "Lumbar Spine" 규칙 3 (확인 절차는 의사 확인 필요) | `LumbarSpineRuleEngine` | `EdgeCaseTest` (확인 전/후) | (미서명) |
-| LUMBAR-COMB-01 | 복합 행은 연속 분절만 사용. 연속 조합이 없으면 사용 불가 | CLAUDE.md "No arbitrary selection" | `LumbarSpineRuleEngine.findBestCombination` | `EdgeCaseTest` | (미서명) |
+| LUMBAR-HIRA-2025 | 요추 골밀도 평가: L1~L4 T-score 평균값 원칙. 최소 2부위 이상 적합 시 평균값으로 평가하며, 장비 복합 행은 참고치로 병행 첨부 | 심평원 공고 제2025-132호 (2025-06-01 시행) | `LumbarSpineRuleEngine` | `HiraNotice2025132Test` | (공고 반영) |
 | DMAB-INT-01 | 데노수맙 투여 간격 180일 | 프로젝트 기준 확정 (2026-11-26, 사용자 결정). 달력 6개월 여부는 미결 | `DenosumabRuleEngine` | `EdgeCaseTest` | (미서명) |
 
 ## 원문 인용 (ISCD 2023 Adult Official Positions, https://iscd.org/learn/official-positions/adult-positions/)
@@ -52,36 +52,36 @@
 
 | ID | 항목 | 선택한 방식 (kr.co 기준) | 현재 `rules` 구현 | 의사 서명 |
 |---|---|---|---|---|
-| LUMBAR-ADJ-01 | 인접 분절 정의 | T 차이는 **모든 다른 분절**과 비교하고, 차이 ≥ 1.0이면 경고 (`SpineAdjudicator.computeMaxDiffWithOthers`) | 연속(인접) 분절끼리만 비교 | (미서명) |
-| LUMBAR-EXCL-02 | 배제 근거 기재 | 배제 시 **사유 코드 + 상세 사유 텍스트 필수**, 공란이면 오류 (`SpineAdjudicator.validateExclusionReason`) | 사유 항목(enum)과 사용자 확인만 사용 | (미서명) |
-| DMAB-EARLY-01 | 데노수맙 조기 투여 | 180일 미만이라도 **28일 이내**이고 사유가 기재되면 허용, 28일 초과는 불가 (`TherapyScheduleChecker.validateDenosumabInjectionInterval`) | 180일 미만은 모두 불가 | (미서명) |
-| LUMBAR-COMB-02 | 복합 행 선택 | 남은 분절이 연속이면 **리포트의 복합 행**을 사용(장비 계산 BMD·T·Z). 연속이 끊기면 평균을 내지 않고 REQUIRES_REVIEW. 분절 평균은 사용하지 않음 | 구현됨 (`LumbarSpineRuleEngine`) | (미서명) |
-| SCAN-EARLY-01 | 골밀도 추적검사 조기 시행 | 1년 미만이라도 **28일 이내**이고 사유가 기재되면 허용 (`TherapyScheduleChecker.evaluateScanSchedule`) | 365일 미만은 모두 불가 | (미서명) |
+| LUMBAR-ADJ-01 | 인접 분절 정의 | T 차이는 **모든 다른 분절**과 비교하고, 차이 ≥ 1.0이면 경고 | 구현됨 (`LumbarSpineRuleEngine`) | (공고 반영) |
+| LUMBAR-EXCL-02 | 배제 근거 기재 | 배제 시 **사유 코드 + 상세 사유 텍스트 필수**, 공란이면 오류 | 구현됨 (`LumbarSpineRuleEngine`) | (공고 반영) |
+| DMAB-EARLY-01 | 데노수맙 조기 투여 | 180일 미만이라도 **28일 이내**이고 사유가 기재되면 허용, 28일 초과는 불가 | 구현됨 (`DenosumabRuleEngine`) | (미서명) |
+| LUMBAR-HIRA-2025 | 요추 평가 및 복합 행 | 심평원 공고 제2025-132호에 따라 **유효 분절 T-score 평균값**으로 평가(비연속 분절도 2개 이상이면 평균 산출). 연속 분절 장비 복합 행은 참고치로 병행 첨부 | 구현됨 (`LumbarSpineRuleEngine`) | (공고 반영) |
+| SCAN-EARLY-01 | 골밀도 추적검사 조기 시행 | 1년 미만이라도 **28일 이내**이고 사유가 기재되면 허용 | 구현됨 (`TherapyScheduleRules`) | (미서명) |
 
 ### 구현 이행 계획
-1. (완료) `LumbarSpineRuleEngine`: 모든 분절 쌍 비교, 배제 시 상세 사유 필수
-2. (완료) `DenosumabRuleEngine`: 28일 이내 조기 시행은 사유가 있을 때만 허용. `TherapyScheduleRules`는 이미 kr.co 방식
-3. `kr.co` 패키지(`SpineAdjudicator`, `AdjudicationEngine`) 삭제, 관련 테스트는 `rules` 기준으로 재작성. 이때 `SpineAdjudicator`의 평균 방식은 버리고, 복합 행 선택은 `rules` 방식을 따름
+1. (완료) `LumbarSpineRuleEngine`: 모든 분절 쌍 비교, 배제 시 상세 사유 필수, 공고 제2025-132호 T-score 평균값 산출 및 장비 복합 행 참고 첨부
+2. (완료) `DenosumabRuleEngine`: 28일 이내 조기 시행은 사유가 있을 때만 허용
+3. (완료) `kr.co` 패키지(`SpineAdjudicator`, `AdjudicationEngine`) 삭제 완료, 관련 테스트를 `HiraNotice2025132Test` 및 `rules` 패키지로 통합 완료
 
-## 2026-11-26 제안 반영 현황
+## 2026-12-03 업데이트 반영 현황
 
 | # | 항목 | 상태 |
 |---|---|---|
-| 1 | 복합 행: 리포트 값 사용, 분절 평균 금지 | 구현됨. kr.co 평균 로직 삭제는 다음 단계 |
-| 2 | 골감소 -1.0 경계 (정수 비교 대신 BigDecimal) | 구현됨 |
-| 3 | 데노수맙 간격 | 180일 (사용자 결정 2026-11-26). 달력 6개월 방식은 채택하지 않음 |
-| 4 | Z 문구 | 구현됨 |
-| 5 | 18세 → 20세 기준 | 의사 확인 대기 (현재 코드는 18세) |
-| 6 | 폐경 나이 기준 | 40세 기준 (사용자 결정 2026-11-26): 40세 미만 폐경 전 간주, 40세 이상은 폐경 여부 입력 필수(미입력 시 보류). 의사 서명 대기 |
-| 7 | 난소 적출 → 폐경 후(T-score) | 구현됨 (사용자 결정) |
-| 8 | Z 대상 부위 선택 | 사용자 결정 (2026-11-26): 진단 부위(요추 복합 행, 대퇴경부, 전체 고관절) 중 **가장 낮은 Z**. Wards·Troch 제외 (구현됨) |
-| 9 | 2차성 원인 목록 | 코드에 넣지 않음. 문구만 출력. 참고 목록은 의사 승인 문서로 별도 관리 (미작성) |
+| 1 | 심평원 공고 제2025-132호 반영 | 구현됨 (유효 분절 T-score 평균값 평가 + 장비 복합 행 참고치 첨부) |
+| 2 | `kr.co` 레거시 패키지 정리 | 완료 (패키지 삭제 및 `com.gdsemr.dexa.core.rules`로 단일화) |
+| 3 | 골감소 -1.0 경계 (정수 비교 대신 BigDecimal) | 구현됨 |
+| 4 | 데노수맙 간격 | 180일 (사용자 결정 2026-11-26). 달력 6개월 방식은 채택하지 않음 |
+| 5 | Z 문구 | 구현됨 |
+| 6 | 18세 → 20세 기준 | 의사 확인 대기 (현재 코드는 18세) |
+| 7 | 폐경 나이 기준 | 40세 기준 (사용자 결정 2026-11-26): 40세 미만 폐경 전 간주, 40세 이상은 폐경 여부 입력 필수(미입력 시 보류). 의사 서명 대기 |
+| 8 | 난소 적출 → 폐경 후(T-score) | 구현됨 (사용자 결정) |
+| 9 | Z 대상 부위 선택 | 사용자 결정 (2026-11-26): 진단 부위(요추 복합 행, 대퇴경부, 전체 고관절) 중 **가장 낮은 Z**. Wards·Troch 제외 (구현됨) |
 
 폐경 상태 모델(`MenopausalStatus` enum)과 Z 경로 재정리는 다음 단계입니다. 폐경 이행기(PERIMENOPAUSAL)의 T 사용 여부는 의사가 정합니다.
 
 ## 아직 미결인 사항
 
-1. **(해결됨)** 복합 행 선택 방식은 LUMBAR-COMB-02로 `rules` 방식(연속 조합 중 선택)을 정했습니다.
+1. **(해결됨)** 요추 평가 방식은 심평원 공고 제2025-132호에 따라 유효 분절의 T-score 평균값을 1차 기준으로 평가하고, 장비 복합 행을 참고치로 병행 첨부하도록 확정됨.
 2. **폐경 후 기준 나이**: ISCD 원문에 기준 나이가 없습니다. 40세 미만 폐경 전 간주는 사용자 결정(임시)이며, 40세 이상 미입력 처리는 보류입니다.
 3. **18세 미만 Z-score 전용 기준**: 프로젝트 제안값입니다. 경계는 원문에서 확인하지 않았습니다.
 4. **Z ≤ -2.0 문구와 2차성 원인 검토 권고**: 문구는 ISCD 원문에 근거하지만 권고 문구는 의사 확인이 필요합니다.

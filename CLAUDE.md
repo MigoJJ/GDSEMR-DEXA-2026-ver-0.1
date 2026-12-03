@@ -14,17 +14,19 @@ GDSEMR-DEXA-2026 (root)
 ├── gdsemr-core/           # Core business logic, rule engines, normalizers
 ├── gdsemr-parser/         # DICOM reading (DicomFile) and Lunar DPX report parsing
 ├── gdsemr-storage/        # SQLite persistence layer
-└── gdsemr-app/            # JavaFX GUI desktop application
+├── gdsemr-app/            # JavaFX GUI desktop application
+└── gdsemr-web/            # Lightweight Javalin Web Server & SPA Client (Single Fat JAR)
 ```
 
 ### Key Classes
 
 **gdsemr-core:**
-- `DxaNormalizer` — Normalizes numeric tokens (decimal recovery, range checks). Legacy OCR-oriented; to be reviewed
+- `DxaNormalizer` — Format and range checks (strict validation without guessing; flags review)
 - `WhoRuleEngine` — WHO diagnostic classification (Normal/Osteopenia/Osteoporosis by T-score)
-- `LumbarSpineRuleEngine` — Validates L1-L4 segment combinations, excludes outliers (>1.0 T-score delta)
-- `SpineAdjudicator`, `AdjudicationEngine` — Lumbar/femur evaluation and final diagnosis logic
-- `TherapyScheduleChecker` — Validates denosmab injection intervals (6-month) and follow-up scan timing (1-year)
+- `LumbarSpineRuleEngine` — Evaluates L1-L4 T-score mean per HIRA Notice 2025-132; attaches device composite row as reference
+- `FemurRuleEngine` — Lowest between Neck and Total hip (excludes standalone Wards/Troch)
+- `DxaInterpretationEngine` — Master orchestrator producing OverallDxaDiagnosis and clinical draft report
+- `TherapyScheduleRules` & `DenosumabRuleEngine` — Validates denosumab 180-day injection intervals, 28-day early tolerance, and 1-year follow-up scan timing
 
 **gdsemr-parser:**
 - `DicomFile` — Minimal reader for uncompressed Implicit/Explicit VR Little Endian DICOM (CP949 text fallback)
@@ -43,6 +45,10 @@ GDSEMR-DEXA-2026 (root)
 - `DexaMainView` — Main UI layout and event handlers
 - `EmrIntegrationService` — EMR API integration stubs
 
+**gdsemr-web:**
+- `DexaWebServer` — Javalin 6 embedded Jetty web server hosting REST APIs and serving SPA
+- `DexaWebService` — Web service orchestrator for parsing, real-time re-interpretation, and storage
+
 ## Development Workflow
 
 ### Build & Run
@@ -50,7 +56,14 @@ GDSEMR-DEXA-2026 (root)
 # Build all modules
 ./gradlew build
 
-# Run GUI app
+# Build single executable web Fat JAR (22MB, standalone)
+./gradlew :gdsemr-web:fatJar
+
+# Run Web Server (accessible from any browser in the clinic)
+./run-web.sh           # Linux / macOS
+run-web.bat            # Windows
+
+# Run GUI desktop app
 ./gradlew gdsemr-app:run
 
 # Run specific tests
@@ -154,13 +167,12 @@ GDSEMR-DEXA-2026 (root)
 ## Tips for Future Work
 
 1. **Adding new DEXA devices**: Create a `*DicomParser` class implementing `DxaParsingContract`
-2. **New insurance rules**: Add method to `AdjudicationEngine` or create new `*RuleEngine` class
+2. **New insurance rules**: Add method to `DxaInterpretationEngine` or create/update `*RuleEngine` class
 3. **Database schema**: Update via `DatabaseManager` and add migration in test fixtures
 4. **UI feedback**: Hook into `DexaMainView` event handlers; use `EmrIntegrationService` stub for API stubs
 5. **Testing DICOM**: Drop into `DEXA_pdf_data/` and reference in `DicomExtractionTest`
 
 ---
 
-**Last Updated**: 2026-11-26  
-**Author**: Claude Code  
+**Last Updated**: 2026-12-03  
 **Language**: Java 25 | **Build**: Gradle | **UI**: JavaFX 21
